@@ -10,6 +10,7 @@ import {
   exchange,
 } from "./api.js";
 import { WEB, customUrl } from "./transport.js";
+import { isPhone } from "./phone.js";
 import { INDICATORS, BY_ID, registerIndicator } from "../lib/indicators.js";
 import { renderNews, renderSeasonals, renderFinancials } from "./research.js";
 import { mountQuantChecks } from "./quantui.js";
@@ -497,7 +498,7 @@ export function initPanels(app) {
       '<div class="pad row-flex"><button class="btn primary" id="alNew">New alert</button><button class="btn" id="alPerm">Desktop notifications</button></div><div id="alList"></div><h4 class="pad" style="margin:0;padding-bottom:0">Recent</h4><div id="alLog"></div>';
     $("#alNew").onclick = () => openAlertDialog();
     const perm = $("#alPerm");
-    if (!("Notification" in window) || Notification.permission === "granted")
+    if (!("Notification" in window) || Notification.permission === "granted" || isPhone())
       perm.remove();
     else
       perm.onclick = () =>
@@ -621,7 +622,7 @@ export function initPanels(app) {
         });
         app.closeModal();
         app.toast("Alert created.");
-        if ("Notification" in window && Notification.permission === "default")
+        if ("Notification" in window && Notification.permission === "default" && !isPhone())
           Notification.requestPermission();
         showSide("alerts");
       } catch (e) {
@@ -928,6 +929,7 @@ export function initPanels(app) {
       ]);
       p.render(false);
       showResult(lastResult);
+      if (isPhone()) $("#tOut").scrollIntoView({ behavior: "smooth" }); // it sits below the rules
     } catch (e) {
       app.toast(e.message, "err");
     }
@@ -1725,6 +1727,7 @@ export function initPanels(app) {
       if (btn.dataset.act === "add") {
         const def = await app.importCustom(file);
         if (def) app.active.addIndicator(def.id);
+        if (def && isPhone()) P.closeSheets();
       }
       if (btn.dataset.act === "del" && confirm(`Delete ${file}?`)) {
         await api.del(`/api/custom/${encodeURIComponent(file)}`);
@@ -1784,6 +1787,11 @@ export function initPanels(app) {
   };
 
   // ---------- hooks for the app ----------
+  // Phones: get every panel off the chart.
+  P.closeSheets = () => {
+    if (sideOpen()) closeSide();
+    bottomEl.classList.add("collapsed");
+  };
   P.showBottom = showBottom;
   P.showSide = showSide;
   P.openAlertDialog = openAlertDialog;
@@ -1806,7 +1814,7 @@ export function initPanels(app) {
     renderBottom();
   };
   // restore the remembered panel without animating
-  if (savedSide === "closed") syncRail();
+  if (savedSide === "closed" || isPhone()) syncRail(); // on a phone it would cover the chart
   else {
     showSide(sideTab);
     clearTimeout(sideTimer);

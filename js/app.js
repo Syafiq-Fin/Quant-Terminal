@@ -16,6 +16,7 @@ import { attachGlider } from "./glide.js";
 import { initTabs } from "./tabs.js";
 import { initFloatBar } from "./floatbar.js";
 import { initQuickBox } from "./quickbox.js";
+import { initPhone, isPhone } from "./phone.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const TF_QUICK = ["1m", "5m", "15m", "30m", "1h", "4h", "1D", "1W", "1M"];
@@ -98,6 +99,7 @@ class App {
     this.bindKeys();
     this.listenAlerts();
     this.showAccount();
+    initPhone(this);
     this.checkHealth();
     setInterval(() => this.checkHealth(), 60000);
   }
@@ -396,6 +398,7 @@ class App {
     }
     this.syncToolbar();
     this.persist();
+    if (isPhone()) this.panels?.closeSheets(); // the panel covers the chart that was just picked
   }
 
   buildDrawbar() {
@@ -460,7 +463,7 @@ class App {
   openSymbolSearch(initial = "", onPick = null, title = "Symbol search") {
     const card = this.modal(
       title,
-      `<input class="search-in" id="symQ" placeholder="${WEB ? "BTC, ETH, SOL/BTC, EURUSD, XAUUSD…" : "BTC, AAPL, EURUSD, ^FTSE, VOD.L…"}" autocomplete="off" value="${esc(initial)}"><div class="list" id="symList"></div><div class="hint-text" style="margin-top:8px">Crypto: Binance (falls back to Coinbase and Kraken). US stocks and ETFs: Nasdaq. Forex: Kraken. Global indices, futures and non-US stocks use Yahoo symbols (YAHOO:^FTSE, YAHOO:GC=F) when Yahoo is reachable.</div>`,
+      `<input class="search-in" id="symQ" placeholder="${WEB ? "BTC, ETH, SOL/BTC, EURUSD, XAUUSD…" : "BTC, AAPL, EURUSD, ^FTSE, VOD.L…"}" autocomplete="off" value="${esc(initial)}"><div class="list" id="symList"></div><div class="hint-text" style="margin-top:8px">${WEB ? "Crypto comes from Binance, or another exchange if Binance is blocked where you are. Forex and gold: Deriv." : "Crypto: Binance (falls back to Coinbase and Kraken). US stocks and ETFs: Nasdaq. Forex: Kraken. Global indices, futures and non-US stocks use Yahoo symbols (YAHOO:^FTSE, YAHOO:GC=F) when Yahoo is reachable."}</div>`,
     );
     const q = card.querySelector("#symQ"),
       list = card.querySelector("#symList");
@@ -1040,7 +1043,7 @@ class App {
       this.toast(`Alert: ${e.text}`, "alert", 12000);
       this.beep();
       if ("Notification" in window && Notification.permission === "granted")
-        new Notification("Quant Terminal alert", { body: e.text });
+        try { new Notification("Quant Terminal alert", { body: e.text }); } catch { /* Android browsers refuse; the toast and beep still show */ }
       this.panels?.onAlertFired?.(e);
     });
   }

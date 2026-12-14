@@ -380,16 +380,16 @@ export class DrawingLayer {
   }
 
   // Index of the drawing's point under (x, y), or -1, for resizing by its handles.
-  handleAt(d, x, y) {
+  handleAt(d, x, y, near = 7) {
     return d.points.findIndex(
-      (p) => Math.hypot(this.x(p.time) - x, this.y(p.price) - y) <= 7,
+      (p) => Math.hypot(this.x(p.time) - x, this.y(p.price) - y) <= near,
     );
   }
 
   // Nearest drawing within a few pixels of (x, y), for selecting.
-  hitTest(x, y) {
+  hitTest(x, y, near = 7) {
     let best = null,
-      bestD = 7;
+      bestD = near;
     const segDist = (p, q) => {
       const dx = q.x - p.x,
         dy = q.y - p.y,

@@ -2,6 +2,8 @@
 // panels.js (P.quickOrder), so replay uses the replay account exactly like the panel does.
 // The card lives outside the legend's HTML so the legend redrawing never interrupts typing.
 // It folds down to a small bubble (click the header or the arrow) and opens again with a click.
+import { isPhone } from "./phone.js";
+
 const AMT_KEY = "qt-quick-amount";
 const FOLD_KEY = "qt-quick-folded";
 const MIN_W = 300, MIN_H = 230;
@@ -12,7 +14,7 @@ export function initQuickBox(app) {
   let folded = false;
   try {
     amount = localStorage.getItem(AMT_KEY) || amount;
-    folded = localStorage.getItem(FOLD_KEY) === "1";
+    folded = (localStorage.getItem(FOLD_KEY) ?? (isPhone() ? "1" : "0")) === "1"; // a phone starts with more chart
   } catch { /* storage off */ }
 
   const box = document.createElement("div");
@@ -28,9 +30,9 @@ export function initQuickBox(app) {
   const mode = box.querySelector(".qb-mode");
   const toggle = box.querySelector(".qb-toggle");
 
-  const setFolded = (on) => {
+  const setFolded = (on, save = true) => {
     folded = on;
-    try { localStorage.setItem(FOLD_KEY, on ? "1" : "0"); } catch { /* storage off */ }
+    if (save) try { localStorage.setItem(FOLD_KEY, on ? "1" : "0"); } catch { /* storage off */ }
     box.classList.toggle("folded", on);
     box.querySelector(".qb-body").inert = on; // folded away: the buttons and amount can't be tabbed to
     toggle.title = on ? "Open the Buy / Sell box" : "Fold the Buy / Sell box away";
@@ -96,6 +98,6 @@ export function initQuickBox(app) {
     }
   };
   Q.sync();
-  setFolded(folded);
+  setFolded(folded, false);
   return Q;
 }

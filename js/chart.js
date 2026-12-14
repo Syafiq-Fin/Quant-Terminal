@@ -375,6 +375,13 @@ export class ChartPane {
     });
     this.chartEl.addEventListener("mousemove", (e) => (this.mods = e), true);
     this.chartEl.addEventListener("mousedown", (e) => this.startDrag(e), true);
+    // Fingers. The chart library swallows taps, so with a drawing tool it must not see them; then
+    // the browser sends the ordinary click the tools read. A selected drawing can be dragged.
+    this.chartEl.addEventListener("touchstart", (e) => {
+      app.setActive(this);
+      if (app.tool !== "cursor") e.stopPropagation();
+      else if (e.touches.length === 1) this.startDrag(e);
+    }, { capture: true, passive: false });
     this.drawings = new DrawingLayer(this);
     this.makeMainSeries();
     // big faded "SYMBOL · TF" behind the candles (not part of the data, so never in the CSV)
@@ -1387,7 +1394,7 @@ export class ChartPane {
     }
     if (tool === "cursor") {
       if (!p.point) return;
-      this.drawings.selected = this.drawings.hitTest(p.point.x, p.point.y);
+      this.drawings.selected = this.drawings.hitTest(p.point.x, p.point.y, matchMedia("(pointer: coarse)").matches ? 20 : 7);
       this.drawings.update();
       return;
     }
@@ -1451,15 +1458,19 @@ export class ChartPane {
 
   // Cursor tool: drag a drawing to move it, or drag one of its points to resize it.
   startDrag(e) {
-    if (this.app.tool !== "cursor" || e.button !== 0) return;
+    const touch = e.type === "touchstart";
+    if (this.app.tool !== "cursor" || (!touch && e.button !== 0)) return;
+    const at = (ev) => (touch ? ev.touches[0] : ev);
     const r = this.chartEl.getBoundingClientRect();
-    const x0 = e.clientX - r.left,
-      y0 = e.clientY - r.top;
+    const x0 = at(e).clientX - r.left,
+      y0 = at(e).clientY - r.top;
     if (y0 > this.chart.panes()[0].getHeight()) return;
     const d = this.drawings;
-    const handle = d.selected ? d.handleAt(d.selected, x0, y0) : -1;
-    const item = handle >= 0 ? d.selected : d.hitTest(x0, y0);
-    if (!item) return;
+    const near = touch ? 20 : 7; // a finger is less exact than a mouse
+    const handle = d.selected ? d.handleAt(d.selected, x0, y0, near) : -1;
+    const item = handle >= 0 ? d.selected : d.hitTest(x0, y0, near);
+    // Scrolling the chart often starts on a drawing, so a finger only moves one that's selected (tap it first).
+    if (!item || (touch && item !== d.selected)) return;
     e.stopPropagation(); // keeps the chart from panning while the drawing moves
     e.preventDefault();
     d.selected = item;
@@ -1467,8 +1478,8 @@ export class ChartPane {
     const orig = item.points.map((p) => ({ ...p }));
     const ts = this.chart.timeScale();
     const move = (ev) => {
-      const x = ev.clientX - r.left,
-        y = ev.clientY - r.top;
+      const x = at(ev).clientX - r.left,
+        y = at(ev).clientY - r.top;
       if (handle >= 0) {
         const pt = this.pointAt({ point: { x, y }, logical: ts.coordinateToLogical(x) });
         const anchor = orig[handle === 0 ? 1 : 0];
@@ -1482,14 +1493,15 @@ export class ChartPane {
       }
       d.update();
     };
+    const [moves, ends] = touch ? ["touchmove", ["touchend", "touchcancel"]] : ["mousemove", ["mouseup"]];
     const up = () => {
-      window.removeEventListener("mousemove", move);
-      window.removeEventListener("mouseup", up);
+      window.removeEventListener(moves, move);
+      for (const t of ends) window.removeEventListener(t, up);
       if (item.points.some((p, i) => p.time !== orig[i].time || p.price !== orig[i].price))
         this.app.saveDrawings(this.cfg.symbol, d.items);
     };
-    window.addEventListener("mousemove", move);
-    window.addEventListener("mouseup", up);
+    window.addEventListener(moves, move);
+    for (const t of ends) window.addEventListener(t, up);
   }
 
   deleteSelectedDrawing() {
