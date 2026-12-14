@@ -1,4 +1,4 @@
-# Quant Terminal, web version
+# Syafiq
 
 A trading chart website: live crypto, forex and gold charts, 50+ indicators, drawings, alerts,
 a screener, a heatmap, a strategy tester, bar replay and paper (pretend-money) trading.

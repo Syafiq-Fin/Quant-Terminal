@@ -60,7 +60,7 @@ async function search(q) {
 
 async function webhookTest({ url }) {
   alerts.checkWebhook(url);
-  const text = "Quant Terminal test alert";
+  const text = "Syafiq test alert";
   const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, content: text }) });
   return { ok: r.ok, status: r.status };
 }

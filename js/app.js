@@ -1043,7 +1043,7 @@ class App {
       this.toast(`Alert: ${e.text}`, "alert", 12000);
       this.beep();
       if ("Notification" in window && Notification.permission === "granted")
-        try { new Notification("Quant Terminal alert", { body: e.text }); } catch { /* Android browsers refuse; the toast and beep still show */ }
+        try { new Notification("Syafiq alert", { body: e.text }); } catch { /* Android browsers refuse; the toast and beep still show */ }
       this.panels?.onAlertFired?.(e);
     });
   }
