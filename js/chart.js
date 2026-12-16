@@ -1342,7 +1342,8 @@ export class ChartPane {
   // ---------- indicators ----------
   addIndicator(id, params = {}) {
     const uid = newUid();
-    this.cfg.indicators.push({ uid, id, params });
+    const tf = BY_ID[id]?.timeframe; // a script can start on its own timeframe
+    this.cfg.indicators.push({ uid, id, params, ...(tf ? { tf } : {}) });
     this.render(false);
     this.app.persist();
     return uid;

@@ -95,6 +95,7 @@ On the price chart, a line output with no values at all isn't drawn, so an indic
 |---|---|
 | `axisLabels: true` | Names each line on the price scale with its output `label` ("PDH 61,622") |
 | `noAutoscale: true` | The lines don't stretch the price scale (far-away levels stay off screen instead of squashing the chart) |
+| `timeframe: '1D'` | The timeframe the indicator starts on when it's added to a chart, like Pine's `security(tickerid, "D", ...)` around every plot. One of `5m`, `15m`, `1h`, `4h`, `1D`, `1W`, `1M`. It only sets the Timeframe choice in the settings box, so people can change it, and `calc` just works on the bars it gets. Alerts and the tester use their own timeframe. `custom/bb-mtf.js` uses it |
 | `frames: ['1W', '4h']` | Other timeframes the indicator wants candles of, for a multi-timeframe table. On a chart they reach `calc` as `p.frames['4h']`: up to 500 finished candles, oldest first, `null` if the symbol doesn't have that timeframe, and missing while they load. It can also be a function of the settings, `(p) => (p.showTable ? ['4h'] : [])`, so nothing loads while a table is off. In replay only candles finished by the replayed bar are there. Alerts and the tester have no `p.frames`, so `calc` must work without it.|
 | input `type: 'color'` | A colour picker in the settings box, like Pine's `input.color()`. Its default is a hex colour like `#2962ff`, and `p.<key>` is the colour |
 | input `legend: false` | Keeps that setting out of the legend text, for indicators with many on/off switches |

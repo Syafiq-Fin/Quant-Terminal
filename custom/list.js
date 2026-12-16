@@ -1,1 +1,1 @@
-export const BUILT_IN = ["ema-ribbon-squeeze.js","trend-signals.js","mtf-separators.js","weinstein-stages.js"];
+export const BUILT_IN = ["ema-ribbon-squeeze.js","trend-signals.js","mtf-separators.js","weinstein-stages.js","bb-mtf.js"];

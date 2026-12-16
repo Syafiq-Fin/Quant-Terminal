@@ -792,6 +792,7 @@ class App {
       delete ind.levelStyles;
       delete ind.display;
       delete ind.visibleOn;
+      if (def.timeframe) ind.tf = def.timeframe;
       finish();
     };
   }
