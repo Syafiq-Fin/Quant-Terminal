@@ -14,3 +14,4 @@ and if Binance is blocked where you are, Bybit, OKX, Bitget, Gate, Coinbase or K
 
 Built on Quant Terminal by Lewis Jackson (MIT licence, see LICENSE and NOTICE).
 Charts by TradingView Lightweight Charts™, https://www.tradingview.com/
+The Smart Money Concepts indicator is by LuxAlgo (CC BY-NC-SA 4.0: credit, no commercial use, share alike).

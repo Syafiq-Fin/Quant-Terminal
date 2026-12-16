@@ -1,6 +1,6 @@
 // One chart: candles + volume + any number of indicators, drawings, compare symbols, replay and live data.
 import { api, fmtPrice, fmtPct, esc, ticker, exchange } from "./api.js";
-import { BY_ID, compute, periodKey, levelList, framesOf } from "../lib/indicators.js";
+import { BY_ID, compute, periodKey, levelList, framesOf, symbolsOf, wantsCompany } from "../lib/indicators.js";
 import {
   parseTf,
   isIntraday,
@@ -19,6 +19,7 @@ import { withFutures } from "../lib/futures.js";
 import { chartLook } from "../lib/look.js";
 import { nextSessionEvent, fmtWait } from "../lib/sessions.js";
 import { FillBand, BackgroundTint, VerticalLines } from "./fills.js";
+import { IndicatorDrawings, barsAhead } from "./ind-drawings.js";
 import { viewRange } from "../lib/view.js";
 
 const LW = window.LightweightCharts;
@@ -157,6 +158,27 @@ function applyData(series, data) {
 // Higher-timeframe values onto chart bars. A chart bar sees a higher-timeframe bar only once that
 // bar has finished, except inside the newest one, where it shows the still-forming value (as
 // TradingView does in real time).
+// Drawings made on higher-timeframe bars: the same moments, as bar numbers of the chart.
+function moveDrawings(d, hb, hSec, cb, cSec) {
+  if (!cb.length || !hb.length) return {};
+  const nh = hb.length, nc = cb.length;
+  const at = (x) => {
+    const i = Math.floor(x);
+    const t = x >= nh - 1 ? hb[nh - 1].time + (x - nh + 1) * hSec : x <= 0 ? hb[0].time + x * hSec : hb[i].time + (x - i) * (hb[i + 1].time - hb[i].time);
+    if (t >= cb[nc - 1].time) return nc - 1 + (t - cb[nc - 1].time) / cSec;
+    if (t <= cb[0].time) return (t - cb[0].time) / cSec;
+    let lo = 0, hi = nc - 1;
+    while (hi - lo > 1) {
+      const m = (lo + hi) >> 1;
+      if (cb[m].time <= t) lo = m;
+      else hi = m;
+    }
+    return lo + (t - cb[lo].time) / (cb[hi].time - cb[lo].time);
+  };
+  const span = (o) => ({ ...o, x1: at(o.x1), x2: at(o.x2) });
+  return { lines: (d.lines || []).map(span), boxes: (d.boxes || []).map(span), labels: (d.labels || []).map((l) => ({ ...l, x: at(l.x) })) };
+}
+
 function mapToChart(res, hb, htf, cb, ctf) {
   const hSec = parseTf(htf).seconds, cSec = parseTf(ctf).seconds;
   const end = (j) => (j + 1 < hb.length ? hb[j + 1].time : hb[j].time + hSec);
@@ -171,6 +193,7 @@ function mapToChart(res, hb, htf, cb, ctf) {
   for (const [k, v] of Object.entries(res)) {
     if (k === "markers") continue;
     if (k === "tables") { out[k] = v; continue; } // not one value per bar, so not mapped
+    if (k === "drawings") { out[k] = moveDrawings(v, hb, hSec, cb, cSec); continue; }
     if (k === "vlines") { out[k] = v.map((l) => (l.ahead ? { ...l, ahead: (l.ahead * hSec) / cSec } : l)); continue; }
     // Per-output colours and breaks ({ key: [per bar] }) map bar by bar like the values.
     if ((k === "lineColors" || k === "breaks") && v && !Array.isArray(v) && typeof v === "object")
@@ -582,6 +605,7 @@ export class ChartPane {
       this.mtf = {};
       this.futures = null;
       this.frames = {};
+      this.others = {};
       this.replay = null;
       this.el.querySelector(".replay-bar")?.remove();
       this.drawings.setItems(this.app.getDrawings(r.symbol));
@@ -731,6 +755,7 @@ export class ChartPane {
           reset: resetView,
           width: prevRange ? prevRange.to - prevRange.from : 160,
           centre,
+          ahead: this.indicatorsAhead(),
         }),
       );
     this.updateLegend();
@@ -762,10 +787,13 @@ export class ChartPane {
   // Indicator values for one instance: on the chart's bars, on another indicator's output
   // (source "ind:<uid>:<output>"), or on a higher timeframe mapped back without look-ahead.
   computeIndicator(ind, bars) {
-    // Scripts can read p.chartSymbol (to know the market's hours, say); it's never saved.
-    ind = { ...ind, params: { ...ind.params, chartSymbol: this.cfg.symbol } };
+    // Scripts can read p.chartSymbol (to know the market's hours, say) and p.chartTf; neither is saved.
+    ind = { ...ind, params: { ...ind.params, chartSymbol: this.cfg.symbol, chartTf: ind.tf || this.cfg.tf } };
     const tfs = framesOf(ind.id, ind.params);
     if (tfs.length) ind.params.frames = this.framesNow(tfs, bars);
+    const syms = symbolsOf(ind.id, ind.params);
+    if (syms.length) ind.params.symbols = this.symbolsNow(syms, bars);
+    if (wantsCompany(ind.id, ind.params)) ind.params.company = this.companyNow();
     const src = String(ind.params?.source || "");
     if (ind.tf && ind.tf !== this.cfg.tf) {
       const h = this.mtf[ind.tf];
@@ -862,6 +890,58 @@ export class ChartPane {
     this.updateLegend();
   }
 
+  // Candles of the other symbols an indicator lists in its `symbols`, on the chart's timeframe:
+  // { "BINANCE:ETHUSDT": [...] }. Missing while they load, null for a symbol that has none.
+  symbolsNow(list, bars) {
+    this.others ||= {};
+    const now = Date.now();
+    const sec = parseTf(this.cfg.tf).seconds;
+    for (const s of list) if (!this.others[s]?.busy && now >= (this.others[s]?.due ?? 0)) this.loadOther(s, sec);
+    const last = bars.at(-1)?.time ?? Infinity;
+    const out = {};
+    for (const s of list) {
+      const h = this.others[s];
+      if (h && "bars" in h) out[s] = h.bars && this.replay ? h.bars.filter((b) => b.time <= last) : h.bars;
+    }
+    return out;
+  }
+
+  async loadOther(sym, sec) {
+    const token = this.loadToken, others = this.others, had = others[sym];
+    others[sym] = { ...had, busy: true };
+    let next;
+    try {
+      // Everything the first time, then only the newest candles.
+      const fresh = (await api.candles(sym, this.cfg.tf, had?.bars ? 20 : this.app.settings.bars || 3000)).candles;
+      const keep = had?.bars && fresh.length ? had.bars.filter((b) => b.time < fresh[0].time) : [];
+      next = { bars: keep.length ? [...keep, ...fresh] : fresh, due: Date.now() + Math.min(60000, Math.max(10000, sec * 250)) };
+    } catch {
+      next = { bars: had?.bars ?? null, due: Date.now() + 120000 };
+    }
+    if (token !== this.loadToken || others !== this.others) return; // the chart moved on
+    others[sym] = next;
+    if (had?.bars) return; // the next price tick draws it
+    this.refreshIndicators();
+    this.updateLegend();
+  }
+
+  // What the Financials tab knows about this company or coin: { stats: { "Market Cap": "..." } },
+  // missing while it loads, null when there's nothing.
+  companyNow() {
+    const sym = this.cfg.symbol;
+    if (this.company?.symbol === sym) return this.company.data;
+    const mine = (this.company = { symbol: sym, data: undefined });
+    api.get(`/api/financials?symbol=${encodeURIComponent(sym)}&frequency=quarterly`)
+      .then((r) => ({ stats: Object.fromEntries((r?.stats || []).map((s) => [s.label, String(s.value)])) }), () => null)
+      .then((data) => {
+        mine.data = data;
+        if (this.company !== mine || this.cfg.symbol !== sym) return;
+        this.refreshIndicators();
+        this.updateLegend();
+      });
+    return undefined;
+  }
+
   async loadMtf(tf) {
     this.mtfLoading ||= {};
     if (this.mtfLoading[tf]) return;
@@ -901,6 +981,7 @@ export class ChartPane {
     this.liveFills = [];
     this.liveTints = [];
     this.liveVlines = [];
+    this.liveDrawings = [];
     // Pine's bgcolor(): on the price chart the tint hangs off the candles, so it's detached with
     // the volume profiles on the next render; in an indicator's own pane it goes with its series.
     const tint = (series, colors, uid) => {
@@ -943,6 +1024,19 @@ export class ChartPane {
         this.vpPrims.push(vl);
         this.liveVlines.push({ prim: vl, uid: ind.uid });
       }
+      if (res.drawings) {
+        const dr = new IndicatorDrawings(this, res.drawings);
+        this.main.attachPrimitive(dr);
+        this.vpPrims.push(dr);
+        this.liveDrawings.push({ prim: dr, uid: ind.uid });
+      }
+      // A tint and tables that a script with its own pane puts on the price chart (force_overlay).
+      if (Array.isArray(res.priceBgColors) && res.priceBgColors.some((c) => typeof c === "string" && c)) {
+        const t = new BackgroundTint(this, res.priceBgColors);
+        this.main.attachPrimitive(t);
+        this.vpPrims.push(t);
+        this.liveTints.push({ prim: t, uid: ind.uid, key: "priceBgColors" });
+      }
       const outs = this.indOuts(def, ind, res);
       const bg = Array.isArray(res.bgColors) && res.bgColors.some((c) => typeof c === "string" && c) ? res.bgColors : null;
       const boxes = Array.isArray(res.tables) ? res.tables : [];
@@ -953,10 +1047,13 @@ export class ChartPane {
         if (def.overlay && parentPane === undefined) {
           if (bg) tint(this.main, bg, ind.uid);
           for (const t of boxes) tables.push({ ...t, pane: 0 });
-        }
+        } else for (const t of boxes) if (t.pane === "price") tables.push({ ...t, pane: 0 });
         continue;
       }
-      const pane = parentPane !== undefined ? parentPane : def.overlay ? 0 : ++paneIdx;
+      // Outputs marked `overlay` go on the price chart even when the script has its own pane; if
+      // nothing is left for that pane, it isn't made.
+      const onPrice = !def.overlay && outs.every((o) => o.overlay);
+      const pane = parentPane !== undefined ? parentPane : def.overlay || onPrice ? 0 : ++paneIdx;
       paneOf[ind.uid] = pane;
       const list = [];
       // Display choices from the Style tab (only what differs from the default is saved).
@@ -969,19 +1066,20 @@ export class ChartPane {
         const color = userColor || out.color;
         const look = { ...res.styles?.[out.key], ...ind.styles?.[out.key] };
         const lineStyle = { dashed: LW.LineStyle.Dashed, dotted: LW.LineStyle.Dotted }[look.style] ?? LW.LineStyle.Solid;
+        const at = out.overlay && !def.overlay ? 0 : pane;
         const opts = {
           ...(def.noAutoscale ? { autoscaleInfoProvider: () => null } : {}),
           ...(def.volumeFormat ? { priceFormat: { type: "volume" } } : fixed !== null ? { priceFormat: { type: "price", precision: fixed, minMove: 1 / 10 ** fixed } } : {}),
           color,
           priceLineVisible: false,
           // Key levels name themselves on the price scale ("Prev high 4.52").
-          lastValueVisible: ind.display?.scaleLabels ?? (pane > 0 || !!def.axisLabels),
+          lastValueVisible: ind.display?.scaleLabels ?? (at > 0 || !!def.axisLabels),
           crosshairMarkerVisible: false,
           title: def.axisLabels ? (res.titles?.[out.key] ?? out.label) : "",
         };
         const s = out.kind === "histogram"
-          ? this.chart.addSeries(LW.HistogramSeries, opts, pane)
-          : this.chart.addSeries(LW.LineSeries, { ...opts, lineWidth: look.width ?? out.lineWidth ?? 1, lineStyle, ...(out.dots ? { lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 1.5 } : {}) }, pane);
+          ? this.chart.addSeries(LW.HistogramSeries, opts, at)
+          : this.chart.addSeries(LW.LineSeries, { ...opts, lineWidth: look.width ?? out.lineWidth ?? 1, lineStyle, ...(out.dots ? { lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 1.5 } : {}) }, at);
         s.qtTitle = opts.title;
         applyData(s, this.outData(ind, out, res, timeAt, n));
         list.push(s);
@@ -995,15 +1093,16 @@ export class ChartPane {
         list[k].attachPrimitive(band);
         this.liveFills.push({ prim: band, uid: ind.uid, from: f.from, to: f.to });
       }
-      if (bg) tint(pane === 0 ? this.main : list[0], bg, ind.uid);
-      for (const t of boxes) tables.push({ ...t, pane });
-      if (parentPane === undefined)
+      const own = list[Math.max(0, outs.findIndex((o) => !o.overlay))]; // a line in its own pane
+      if (bg && !onPrice) tint(pane === 0 ? this.main : own, bg, ind.uid);
+      for (const t of boxes) if (t.pane === "price" || !onPrice) tables.push({ ...t, pane: t.pane === "price" ? 0 : pane });
+      if (parentPane === undefined && !onPrice)
         for (const lv of levelList(def)) {
           // The Style tab can hide a level or change its value, colour and line style.
           const st = ind.levelStyles?.[lv.index] || {};
           if (st.hidden) continue;
           const lineStyle = { solid: LW.LineStyle.Solid, dotted: LW.LineStyle.Dotted }[st.style] ?? LW.LineStyle.Dashed;
-          list[0].createPriceLine({ price: Number.isFinite(st.value) ? st.value : lv.value, color: st.color || lv.color || css("--muted"), lineWidth: 1, lineStyle, axisLabelVisible: false });
+          own.createPriceLine({ price: Number.isFinite(st.value) ? st.value : lv.value, color: st.color || lv.color || css("--muted"), lineWidth: 1, lineStyle, axisLabelVisible: false });
         }
       this.indSeries.set(ind.uid, list);
     }
@@ -1066,7 +1165,10 @@ export class ChartPane {
       const src = String(ind.params?.source || "");
       const onParent = src.startsWith("ind:") && this.paneOfInd[src.split(":")[1]] !== undefined;
       const pane = ind.uid in this.paneOfInd ? this.paneOfInd[ind.uid] : def.overlay && !onParent ? 0 : null;
-      if (pane !== null) for (const t of Array.isArray(res.tables) ? res.tables : []) tables.push({ ...t, pane });
+      const onPrice = !def.overlay && pane === 0 && !onParent; // all its lines are on the price chart
+      for (const t of Array.isArray(res.tables) ? res.tables : [])
+        if (t.pane === "price") tables.push({ ...t, pane: 0 });
+        else if (pane !== null && !onPrice) tables.push({ ...t, pane });
     }
     for (const f of this.liveFills) {
       const res = this.indResults[f.uid];
@@ -1074,7 +1176,8 @@ export class ChartPane {
       f.prim.lower = res[f.to];
       f.prim.breaks = Array.isArray(res.breaks) ? res.breaks : null;
     }
-    for (const t of this.liveTints) t.prim.colors = this.indResults[t.uid].bgColors;
+    for (const t of this.liveTints) t.prim.colors = this.indResults[t.uid][t.key || "bgColors"];
+    for (const d of this.liveDrawings) d.prim.data = this.indResults[d.uid].drawings;
     for (const v of this.liveVlines) v.prim.lines = this.indResults[v.uid].vlines;
     const recolor = ["candles", "hollow", "bars"].includes(this.cfg.type) ? barColorAt : new Map();
     const colorKey = [...recolor].join(";");
@@ -1135,7 +1238,15 @@ export class ChartPane {
   // switched off) gets none, so indicators with dozens of optional levels stay quick; outputs
   // switched off on the Style tab get none either, nor do signals (1 or 0, for alerts and the tester).
   indOuts(def, ind, res) {
-    return def.outputs.filter((o) => !o.signal && !ind.styles?.[o.key]?.hidden && Array.isArray(res[o.key]) && (!def.overlay || res[o.key].some(Number.isFinite)));
+    return def.outputs.filter((o) => !o.signal && !ind.styles?.[o.key]?.hidden && Array.isArray(res[o.key]) && (!(def.overlay || o.overlay || def.outputs.some((x) => x.overlay)) || res[o.key].some(Number.isFinite)));
+  }
+
+  // How far past the last candle the indicators draw, in bars.
+  indicatorsAhead() {
+    let far = 0;
+    for (const ind of this.cfg.indicators)
+      if (!this.indicatorOff(ind)) far = Math.max(far, barsAhead(this.indResults?.[ind.uid]?.drawings, this.shown.length));
+    return far;
   }
 
   // What an indicator puts on the chart apart from its values: which lines, a tint, fills.
@@ -1143,7 +1254,7 @@ export class ChartPane {
   indShape(ind, def, res) {
     if (this.indicatorOff(ind)) return `${ind.uid}:off`;
     const bg = Array.isArray(res.bgColors) && res.bgColors.some((c) => typeof c === "string" && c) ? "b" : "";
-    const fills = Array.isArray(res.fills) ? res.fills.length : 0;
+    const fills = `${Array.isArray(res.priceBgColors) && res.priceBgColors.some((c) => typeof c === "string" && c) ? "p" : ""}${res.drawings ? "d" : ""}${Array.isArray(res.fills) ? res.fills.length : 0}`;
     return `${ind.uid}:${this.indOuts(def, ind, res).map((o) => o.key).join(",")}:${bg}${fills}${Array.isArray(res.vlines) ? "v" : ""}:${ind.params?.source || ""}`;
   }
 
@@ -1226,7 +1337,7 @@ export class ChartPane {
     if (!def) return "";
     const nums = (def.inputs || [])
       // colours and inputs marked legend: false stay out of the legend text
-      .filter((x) => x.type !== "source" && x.type !== "color" && x.type !== "bool" && x.legend !== false)
+      .filter((x) => x.type !== "source" && x.type !== "color" && x.type !== "bool" && x.type !== "text" && x.legend !== false)
       .map((x) => {
         const v = ind.params?.[x.key] ?? x.default;
         if (x.type !== "time") return v;

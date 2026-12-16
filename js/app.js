@@ -610,6 +610,7 @@ class App {
         const local = v ? new Date((v - new Date(v * 1000).getTimezoneOffset() * 60) * 1000).toISOString().slice(0, 16) : "";
         return `<input data-k="${i.key}" data-type="time" type="datetime-local" value="${local}"><button class="btn small" type="button" data-pick="${i.key}">Pick on chart</button>`;
       }
+      if (i.type === "text") return `<input data-k="${i.key}" class="ist-wide" type="text" maxlength="200" value="${esc(v)}">`;
       return `<input data-k="${i.key}" data-type="${i.type}" class="ist-num" type="number" step="${i.type === "int" ? 1 : "any"}" value="${v}">`;
     };
     // A checkbox carries its label to the right; a colour square keeps its label as a tooltip.

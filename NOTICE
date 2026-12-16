@@ -13,3 +13,8 @@ or connected to TradingView, Inc. "TradingView" is a trademark of TradingView, I
 Market data comes from public endpoints of Binance, Coinbase, Kraken, Nasdaq,
 Yahoo Finance and Forex Factory, each under its own terms. Use it for your own
 personal analysis. Nothing in this software is financial advice.
+
+Smart Money Concepts (custom/smart-money-concepts.js)
+Copyright LuxAlgo. Converted from their Pine Script to JavaScript, with the changes listed at the
+top of the file. This one file is licensed under CC BY-NC-SA 4.0 (credit, no commercial use, share
+alike), not MIT: https://creativecommons.org/licenses/by-nc-sa/4.0/
