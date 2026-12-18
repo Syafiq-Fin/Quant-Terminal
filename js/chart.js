@@ -1381,12 +1381,12 @@ export class ChartPane {
     const chg = b && prev ? ((b.close - prev.close) / prev.close) * 100 : null;
     const cls = chg == null ? "" : chg >= 0 ? "up" : "down";
     const name = `${ticker(this.cfg.symbol)} · ${this.cfg.tf} · ${this.provider || exchange(this.cfg.symbol)}`;
-    let html = `<div class="row"><span class="title" data-act="symbol">${esc(name)}</span>`;
+    const nInd = this.cfg.indicators.length;
+    const folded = !!this.cfg.legendFolded;
+    // the indicator list opens and closes from this pill, first in the row so it is never cut off
+    let html = `<div class="row">${nInd ? `<button class="fold${folded ? " folded" : ""}" data-act="fold" aria-expanded="${!folded}" title="${folded ? "Show" : "Hide"} the indicator list">${folded ? "▸" : "▾"} ${nInd}</button>` : ""}<span class="title" data-act="symbol">${esc(name)}</span>`;
     if (b)
       html += `<span class="ohlc ${cls}"><span><b>O</b>${fmtPrice(b.open)}</span><span><b>H</b>${fmtPrice(b.high)}</span><span><b>L</b>${fmtPrice(b.low)}</span><span><b>C</b>${fmtPrice(b.close)}</span><span>${fmtPct(chg)}</span></span>`;
-    const nInd = this.cfg.indicators.length;
-    if (nInd)
-      html += `<button class="fold" data-act="fold" title="${this.cfg.legendFolded ? "Show" : "Hide"} indicator list">${this.cfg.legendFolded ? `▸ ${nInd}` : "▾"}</button>`;
     html += "</div>";
     if (this.el.classList.contains("has-qb")) html += '<div class="qb-gap"></div>'; // room for the Buy/Sell card
     for (const sym of this.cfg.compare) {
