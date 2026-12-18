@@ -164,7 +164,12 @@ export class IndicatorDrawings {
   }
 
   fontFamily() {
-    return (this._font ||= getComputedStyle(document.documentElement).getPropertyValue("--font-ui").trim() || "sans-serif");
+    const look = document.documentElement.dataset.look || "";
+    if (this._fontLook !== look) {
+      this._fontLook = look;
+      this._font = getComputedStyle(document.documentElement).getPropertyValue("--font-ui").trim() || "sans-serif";
+    }
+    return this._font;
   }
 }
 

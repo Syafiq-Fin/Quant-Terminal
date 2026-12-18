@@ -18,6 +18,16 @@ import { initFloatBar } from "./floatbar.js";
 import { initQuickBox } from "./quickbox.js";
 import { initPhone, isPhone } from "./phone.js";
 
+// The looks in the look menu (the button at the bottom of the right-hand rail). Colours and
+// layout live in css/app.css under [data-look]; Glass is the plain stylesheet.
+const LOOKS = [
+  { id: "glass", theme: "dark", name: "Glass dark", colors: ["#131718", "#14aa7d", "#e02244"] },
+  { id: "glass", theme: "light", name: "Glass light", colors: ["#ffffff", "#089981", "#f23645"] },
+  { id: "midnight", theme: "dark", name: "Midnight", colors: ["#101a33", "#5b9dff", "#3ddc97"], font: "Manrope:wght@400;500;600;700;800" },
+  { id: "daylight", theme: "light", name: "Daylight", colors: ["#ffffff", "#0b5cff", "#ee4b2b"], font: "Hanken+Grotesk:wght@400;500;600;700;800" },
+  { id: "blackout", theme: "dark", name: "Blackout", colors: ["#000000", "#f2f2f2", "#00d084"], font: "IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@400;500;600;700" },
+];
+
 const $ = (s, el = document) => el.querySelector(s);
 const TF_QUICK = ["1m", "5m", "15m", "30m", "1h", "4h", "1D", "1W", "1M"];
 const LAYOUTS = { 1: 1, "2v": 2, "2h": 2, 3: 3, 4: 4, 6: 6, 8: 8, 16: 16 };
@@ -86,7 +96,7 @@ class App {
       ...this.state.settings,
     };
     this.state.settings = this.settings;
-    document.documentElement.dataset.theme = this.settings.theme;
+    this.applyLook(false);
     await this.loadCustomIndicators();
     this.tabs = initTabs(this);
     this.buildToolbar();
@@ -344,14 +354,93 @@ class App {
           ),
         );
     $("#csvBtn").onclick = () => this.exportCsv();
-    $("#themeBtn").onclick = () => {
-      this.settings.theme = this.settings.theme === "dark" ? "light" : "dark";
-      document.documentElement.dataset.theme = this.settings.theme;
-      this.panes.forEach((p) => p.applyTheme());
-      this.panels.onTheme?.();
+    $("#themeBtn").onclick = () => this.openLookMenu();
+    $("#settingsBtn").onclick = () => this.openSettings();
+  }
+
+  // The look: Glass (dark or light) or one of the fixed looks, which bring their own light or dark.
+  applyLook(redraw = true) {
+    const s = this.settings;
+    const look = LOOKS.find((l) => l.id === s.look && (l.theme === s.theme || l.id !== "glass")) || LOOKS[s.theme === "light" ? 1 : 0];
+    s.look = look.id;
+    s.theme = look.theme;
+    const root = document.documentElement;
+    root.dataset.theme = look.theme;
+    if (look.id === "glass") delete root.dataset.look;
+    else root.dataset.look = look.id;
+    let font = document.getElementById("lookFont");
+    if (look.font && !font) {
+      font = document.createElement("link");
+      font.id = "lookFont";
+      font.rel = "stylesheet";
+      document.head.appendChild(font);
+    }
+    if (font) font.href = look.font ? `https://fonts.googleapis.com/css2?family=${look.font}&display=swap` : "";
+    if (!redraw) return;
+    this.panes.forEach((p) => p.applyTheme());
+    this.panels.onTheme?.();
+    // the new font arrives a moment later: redraw the chart labels once it has
+    document.fonts?.ready.then(() => this.panes.forEach((p) => p.applyTheme()));
+  }
+
+  openLookMenu() {
+    const btn = $("#themeBtn");
+    if (this.lookMenu) return this.closeLookMenu();
+    const menu = (this.lookMenu = document.createElement("div"));
+    menu.className = "tab-menu look-menu";
+    menu.setAttribute("role", "menu");
+    const cur = LOOKS.findIndex((l) => l.id === this.settings.look && l.theme === this.settings.theme);
+    menu.innerHTML = LOOKS.map(
+      (l, i) =>
+        `<button role="menuitemradio" aria-checked="${i === cur}" data-i="${i}" class="${i === cur ? "on" : ""}"><span class="look-sw">${l.colors.map((c) => `<i style="background:${c}"></i>`).join("")}</span>${l.name}</button>`,
+    ).join("");
+    document.body.appendChild(menu);
+    const r = btn.getBoundingClientRect();
+    const w = menu.offsetWidth, h = menu.offsetHeight;
+    const left = r.left - w - 8 > 8 ? r.left - w - 8 : Math.max(8, Math.min(r.left, innerWidth - w - 8));
+    const top = r.left - w - 8 > 8 ? Math.max(8, r.bottom - h) : Math.max(8, r.top - h - 8);
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+    btn.classList.add("open");
+    btn.setAttribute("aria-expanded", "true");
+    menu.querySelector(".on")?.focus();
+    menu.onclick = (e) => {
+      const b = e.target.closest("[data-i]");
+      if (!b) return;
+      const l = LOOKS[b.dataset.i];
+      this.settings.look = l.id;
+      this.settings.theme = l.theme;
+      this.closeLookMenu();
+      this.applyLook();
       this.persist();
     };
-    $("#settingsBtn").onclick = () => this.openSettings();
+    menu.onkeydown = (e) => {
+      const items = [...menu.querySelectorAll("button")];
+      const i = items.indexOf(document.activeElement);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus();
+      }
+    };
+    this.lookAway = (e) => {
+      if (e.type === "keydown" ? e.key === "Escape" : !menu.contains(e.target) && !btn.contains(e.target)) {
+        if (e.type === "keydown") { e.stopPropagation(); btn.focus(); }
+        this.closeLookMenu();
+      }
+    };
+    document.addEventListener("mousedown", this.lookAway);
+    document.addEventListener("keydown", this.lookAway, true);
+  }
+
+  closeLookMenu() {
+    if (!this.lookMenu) return;
+    this.lookMenu.remove();
+    this.lookMenu = null;
+    const btn = $("#themeBtn");
+    btn.classList.remove("open");
+    btn.setAttribute("aria-expanded", "false");
+    document.removeEventListener("mousedown", this.lookAway);
+    document.removeEventListener("keydown", this.lookAway, true);
   }
 
   syncToolbar() {
