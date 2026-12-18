@@ -2057,6 +2057,8 @@ body.guest [data-panel="editor"] {
    own light or dark side. Colours apply everywhere; the layout changes skip the phone layout. */
 .look-menu {
   min-width: 210px;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
 }
 .look-menu button {
   justify-content: flex-start;
@@ -2349,6 +2351,188 @@ body.guest [data-panel="editor"] {
   [data-look="blackout"] .tabs button { height: 100%; padding-inline: 12px; }
   [data-look="blackout"] .bottom.collapsed { height: 31px !important; }
 }
+
+/* Themes from the theme skill: colours and fonts on the Glass layout */
+:root[data-look="ocean"] {
+  --font-ui: "Open Sans", "Segoe UI", sans-serif;
+  --bg: #1a2332; --bg-bar: #141c29; --panel: #212d40; --panel-2: #2a3850;
+  --border: rgba(255,255,255,.08);
+  --text: #f1faee; --muted: #8da2b2;
+  --accent: #35a4a4; --accent-soft: rgba(53,164,164,0.2);
+  --up: #4fd1b0; --down: #f0716d;
+  --hover: rgba(255,255,255,.06); --active: rgba(255,255,255,.12);
+  --grid: rgba(255,255,255,.04); --input: #141c29;
+  --shadow: 0 12px 40px rgba(0,0,0,.5);
+  --buy-bg: #2d8b8b; --buy-text: #f1faee; --sell-bg: #c0504d; --sell-text: #ffffff;
+  --glass-bg: rgba(33,45,64,0.62); --glass-bg-strong: rgba(33,45,64,0.88);
+  --glass-border: rgba(255,255,255,.09);
+  --glass-highlight: inset 0 1px 0 rgba(255,255,255,.06);
+  --glow-1: rgba(79,209,176,0.07); --glow-2: rgba(53,164,164,0.07);
+  color-scheme: dark;
+}
+:root[data-look="ocean"] .btn.primary { color: #ffffff; }
+:root[data-look="sunset"] {
+  --font-ui: "Poppins", "Segoe UI", sans-serif;
+  --bg: #1d2f38; --bg-bar: #17252d; --panel: #253b46; --panel-2: #2e4856;
+  --border: rgba(255,255,255,.08);
+  --text: #fbf3e6; --muted: #9fb0b6;
+  --accent: #f4a261; --accent-soft: rgba(244,162,97,0.2);
+  --up: #5ec8a8; --down: #e76f51;
+  --hover: rgba(255,255,255,.06); --active: rgba(255,255,255,.12);
+  --grid: rgba(255,255,255,.04); --input: #17252d;
+  --shadow: 0 12px 40px rgba(0,0,0,.5);
+  --buy-bg: #2a9d8f; --buy-text: #ffffff; --sell-bg: #e76f51; --sell-text: #ffffff;
+  --glass-bg: rgba(37,59,70,0.62); --glass-bg-strong: rgba(37,59,70,0.88);
+  --glass-border: rgba(255,255,255,.09);
+  --glass-highlight: inset 0 1px 0 rgba(255,255,255,.06);
+  --glow-1: rgba(94,200,168,0.07); --glow-2: rgba(244,162,97,0.07);
+  color-scheme: dark;
+}
+:root[data-look="sunset"] .btn.primary { color: #1f1208; }
+:root[data-look="forest"] {
+  --font-ui: "Source Sans 3", "Segoe UI", sans-serif;
+  --bg: #1a2a19; --bg-bar: #142113; --panel: #213420; --panel-2: #2b412a;
+  --border: rgba(255,255,255,.08);
+  --text: #f3f1e8; --muted: #96a58f;
+  --accent: #a4ac86; --accent-soft: rgba(164,172,134,0.2);
+  --up: #8fd36b; --down: #e0705a;
+  --hover: rgba(255,255,255,.06); --active: rgba(255,255,255,.12);
+  --grid: rgba(255,255,255,.04); --input: #142113;
+  --shadow: 0 12px 40px rgba(0,0,0,.5);
+  --buy-bg: #4f8a3f; --buy-text: #ffffff; --sell-bg: #b8503c; --sell-text: #ffffff;
+  --glass-bg: rgba(33,52,32,0.62); --glass-bg-strong: rgba(33,52,32,0.88);
+  --glass-border: rgba(255,255,255,.09);
+  --glass-highlight: inset 0 1px 0 rgba(255,255,255,.06);
+  --glow-1: rgba(143,211,107,0.07); --glow-2: rgba(164,172,134,0.07);
+  color-scheme: dark;
+}
+:root[data-look="forest"] .btn.primary { color: #142113; }
+:root[data-look="minimal"] {
+  --font-ui: "Roboto", "Segoe UI", sans-serif;
+  --bg: #263138; --bg-bar: #1f292f; --panel: #2e3b43; --panel-2: #384852;
+  --border: rgba(255,255,255,.08);
+  --text: #f2f4f5; --muted: #94a3ad;
+  --accent: #9db0c0; --accent-soft: rgba(157,176,192,0.2);
+  --up: #4cc38a; --down: #ee6a6a;
+  --hover: rgba(255,255,255,.06); --active: rgba(255,255,255,.12);
+  --grid: rgba(255,255,255,.04); --input: #1f292f;
+  --shadow: 0 12px 40px rgba(0,0,0,.5);
+  --buy-bg: #2f8f63; --buy-text: #ffffff; --sell-bg: #c24f4f; --sell-text: #ffffff;
+  --glass-bg: rgba(46,59,67,0.62); --glass-bg-strong: rgba(46,59,67,0.88);
+  --glass-border: rgba(255,255,255,.09);
+  --glass-highlight: inset 0 1px 0 rgba(255,255,255,.06);
+  --glow-1: rgba(76,195,138,0.07); --glow-2: rgba(157,176,192,0.07);
+  color-scheme: dark;
+}
+:root[data-look="minimal"] .btn.primary { color: #16202a; }
+:root[data-look="golden"] {
+  --font-ui: "Nunito", "Segoe UI", sans-serif;
+  --bg: #2b2420; --bg-bar: #231d1a; --panel: #362d28; --panel-2: #42372f;
+  --border: rgba(255,255,255,.08);
+  --text: #f6ead9; --muted: #b09c86;
+  --accent: #f4a900; --accent-soft: rgba(244,169,0,0.2);
+  --up: #9ccf5a; --down: #e0757a;
+  --hover: rgba(255,255,255,.06); --active: rgba(255,255,255,.12);
+  --grid: rgba(255,255,255,.04); --input: #231d1a;
+  --shadow: 0 12px 40px rgba(0,0,0,.5);
+  --buy-bg: #6f9a2f; --buy-text: #ffffff; --sell-bg: #c1666b; --sell-text: #ffffff;
+  --glass-bg: rgba(54,45,40,0.62); --glass-bg-strong: rgba(54,45,40,0.88);
+  --glass-border: rgba(255,255,255,.09);
+  --glass-highlight: inset 0 1px 0 rgba(255,255,255,.06);
+  --glow-1: rgba(156,207,90,0.07); --glow-2: rgba(244,169,0,0.07);
+  color-scheme: dark;
+}
+:root[data-look="golden"] .btn.primary { color: #2a1d00; }
+:root[data-look="arctic"] {
+  --font-ui: "Noto Sans", "Segoe UI", sans-serif;
+  --bg: #fafafa; --bg-bar: #eef3fa; --panel: #eaf1fa; --panel-2: #dde8f6;
+  --border: rgba(0,0,0,.1);
+  --text: #1c2b3f; --muted: #5f7390;
+  --accent: #4a6fa5; --accent-soft: rgba(74,111,165,0.2);
+  --up: #1f8f7a; --down: #d64550;
+  --hover: rgba(0,0,0,.05); --active: rgba(0,0,0,.09);
+  --grid: rgba(0,0,0,.07); --input: #ffffff;
+  --shadow: 0 12px 40px rgba(0,0,0,.16);
+  --buy-bg: #1f8f7a; --buy-text: #ffffff; --sell-bg: #d64550; --sell-text: #ffffff;
+  --glass-bg: rgba(234,241,250,0.62); --glass-bg-strong: rgba(234,241,250,0.88);
+  --glass-border: rgba(0,0,0,.1);
+  --glass-highlight: inset 0 1px 0 rgba(255,255,255,.8);
+  --glow-1: rgba(31,143,122,0.07); --glow-2: rgba(74,111,165,0.07);
+  color-scheme: light;
+}
+:root[data-look="arctic"] .btn.primary { color: #ffffff; }
+:root[data-look="desert"] {
+  --font-ui: "Work Sans", "Segoe UI", sans-serif;
+  --bg: #fbf4ee; --bg-bar: #f3e6da; --panel: #f4e7dc; --panel-2: #ead7c6;
+  --border: rgba(0,0,0,.1);
+  --text: #3d2230; --muted: #8a6a67;
+  --accent: #b0705f; --accent-soft: rgba(176,112,95,0.2);
+  --up: #4f8a6a; --down: #b0334f;
+  --hover: rgba(0,0,0,.05); --active: rgba(0,0,0,.09);
+  --grid: rgba(0,0,0,.07); --input: #ffffff;
+  --shadow: 0 12px 40px rgba(0,0,0,.16);
+  --buy-bg: #4f8a6a; --buy-text: #ffffff; --sell-bg: #b0334f; --sell-text: #ffffff;
+  --glass-bg: rgba(244,231,220,0.62); --glass-bg-strong: rgba(244,231,220,0.88);
+  --glass-border: rgba(0,0,0,.1);
+  --glass-highlight: inset 0 1px 0 rgba(255,255,255,.8);
+  --glow-1: rgba(79,138,106,0.07); --glow-2: rgba(176,112,95,0.07);
+  color-scheme: light;
+}
+:root[data-look="desert"] .btn.primary { color: #ffffff; }
+:root[data-look="tech"] {
+  --font-ui: "Space Grotesk", "Segoe UI", sans-serif;
+  --bg: #1e1e1e; --bg-bar: #161616; --panel: #262626; --panel-2: #303030;
+  --border: rgba(255,255,255,.08);
+  --text: #ffffff; --muted: #9a9a9a;
+  --accent: #2a7bff; --accent-soft: rgba(42,123,255,0.2);
+  --up: #19e6d0; --down: #ff4d6d;
+  --hover: rgba(255,255,255,.06); --active: rgba(255,255,255,.12);
+  --grid: rgba(255,255,255,.04); --input: #161616;
+  --shadow: 0 12px 40px rgba(0,0,0,.5);
+  --buy-bg: #00b8a8; --buy-text: #00110f; --sell-bg: #ff4d6d; --sell-text: #ffffff;
+  --glass-bg: rgba(38,38,38,0.62); --glass-bg-strong: rgba(38,38,38,0.88);
+  --glass-border: rgba(255,255,255,.09);
+  --glass-highlight: inset 0 1px 0 rgba(255,255,255,.06);
+  --glow-1: rgba(25,230,208,0.07); --glow-2: rgba(42,123,255,0.07);
+  color-scheme: dark;
+}
+:root[data-look="tech"] .btn.primary { color: #ffffff; }
+:root[data-look="botanical"] {
+  --font-ui: "Karla", "Segoe UI", sans-serif;
+  --bg: #f5f3ed; --bg-bar: #ebe8de; --panel: #efece2; --panel-2: #e3dfd1;
+  --border: rgba(0,0,0,.1);
+  --text: #28332a; --muted: #6f7b6b;
+  --accent: #4a7c59; --accent-soft: rgba(74,124,89,0.2);
+  --up: #3f8f5a; --down: #b7472a;
+  --hover: rgba(0,0,0,.05); --active: rgba(0,0,0,.09);
+  --grid: rgba(0,0,0,.07); --input: #ffffff;
+  --shadow: 0 12px 40px rgba(0,0,0,.16);
+  --buy-bg: #3f8f5a; --buy-text: #ffffff; --sell-bg: #b7472a; --sell-text: #ffffff;
+  --glass-bg: rgba(239,236,226,0.62); --glass-bg-strong: rgba(239,236,226,0.88);
+  --glass-border: rgba(0,0,0,.1);
+  --glass-highlight: inset 0 1px 0 rgba(255,255,255,.8);
+  --glow-1: rgba(63,143,90,0.07); --glow-2: rgba(74,124,89,0.07);
+  color-scheme: light;
+}
+:root[data-look="botanical"] .btn.primary { color: #ffffff; }
+:root[data-look="galaxy"] {
+  --font-ui: "Outfit", "Segoe UI", sans-serif;
+  --bg: #1f1530; --bg-bar: #19102a; --panel: #2b1e3e; --panel-2: #382852;
+  --border: rgba(255,255,255,.08);
+  --text: #ece8fa; --muted: #a490c2;
+  --accent: #8f82e6; --accent-soft: rgba(143,130,230,0.2);
+  --up: #5fe0b5; --down: #ff6f9a;
+  --hover: rgba(255,255,255,.06); --active: rgba(255,255,255,.12);
+  --grid: rgba(255,255,255,.04); --input: #19102a;
+  --shadow: 0 12px 40px rgba(0,0,0,.5);
+  --buy-bg: #4fd1a5; --buy-text: #052a1e; --sell-bg: #e0507e; --sell-text: #ffffff;
+  --glass-bg: rgba(43,30,62,0.62); --glass-bg-strong: rgba(43,30,62,0.88);
+  --glass-border: rgba(255,255,255,.09);
+  --glass-highlight: inset 0 1px 0 rgba(255,255,255,.06);
+  --glow-1: rgba(95,224,181,0.07); --glow-2: rgba(143,130,230,0.07);
+  color-scheme: dark;
+}
+:root[data-look="galaxy"] .btn.primary { color: #ffffff; }
 
 /* ---- phones (js/phone.js uses the same rule) ---- */
 .phone-only {

@@ -26,6 +26,16 @@ const LOOKS = [
   { id: "midnight", theme: "dark", name: "Midnight", colors: ["#101a33", "#5b9dff", "#3ddc97"], font: "Manrope:wght@400;500;600;700;800" },
   { id: "daylight", theme: "light", name: "Daylight", colors: ["#ffffff", "#0b5cff", "#ee4b2b"], font: "Hanken+Grotesk:wght@400;500;600;700;800" },
   { id: "blackout", theme: "dark", name: "Blackout", colors: ["#000000", "#f2f2f2", "#00d084"], font: "IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@400;500;600;700" },
+  { id: "ocean", theme: "dark", name: "Ocean Depths", colors: ["#1a2332", "#35a4a4", "#4fd1b0"], font: "Open+Sans:wght@400;500;600;700" },
+  { id: "sunset", theme: "dark", name: "Sunset Boulevard", colors: ["#1d2f38", "#f4a261", "#5ec8a8"], font: "Poppins:wght@400;500;600;700" },
+  { id: "forest", theme: "dark", name: "Forest Canopy", colors: ["#1a2a19", "#a4ac86", "#8fd36b"], font: "Source+Sans+3:wght@400;500;600;700" },
+  { id: "minimal", theme: "dark", name: "Modern Minimalist", colors: ["#263138", "#9db0c0", "#4cc38a"], font: "Roboto:wght@400;500;700" },
+  { id: "golden", theme: "dark", name: "Golden Hour", colors: ["#2b2420", "#f4a900", "#9ccf5a"], font: "Nunito:wght@400;500;600;700" },
+  { id: "arctic", theme: "light", name: "Arctic Frost", colors: ["#fafafa", "#4a6fa5", "#1f8f7a"], font: "Noto+Sans:wght@400;500;600;700" },
+  { id: "desert", theme: "light", name: "Desert Rose", colors: ["#fbf4ee", "#b0705f", "#4f8a6a"], font: "Work+Sans:wght@400;500;600;700" },
+  { id: "tech", theme: "dark", name: "Tech Innovation", colors: ["#1e1e1e", "#2a7bff", "#19e6d0"], font: "Space+Grotesk:wght@400;500;600;700" },
+  { id: "botanical", theme: "light", name: "Botanical Garden", colors: ["#f5f3ed", "#4a7c59", "#3f8f5a"], font: "Karla:wght@400;500;600;700" },
+  { id: "galaxy", theme: "dark", name: "Midnight Galaxy", colors: ["#1f1530", "#8f82e6", "#5fe0b5"], font: "Outfit:wght@400;500;600;700" },
 ];
 
 const $ = (s, el = document) => el.querySelector(s);
