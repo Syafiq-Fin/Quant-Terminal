@@ -2622,6 +2622,90 @@ body.guest [data-panel="editor"] {
   }
 }
 
+/* ---- each look's own phone layout (after the phone rules, so these win) ---- */
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+  /* Midnight: the same floating rounded cards, with the menu as a card along the bottom */
+  [data-look="midnight"] body {
+    gap: 6px;
+    padding: calc(6px + env(safe-area-inset-top)) calc(6px + env(safe-area-inset-right)) 0 calc(6px + env(safe-area-inset-left));
+  }
+  [data-look="midnight"] .tabbar { height: 34px; background: none; border: 0; box-shadow: none; padding: 0 2px; }
+  [data-look="midnight"] :is(.topbar, .grid, .bottom, .rail, .drawbar) { border: 1px solid var(--border); border-radius: 16px; background: var(--bg); }
+  [data-look="midnight"] .topbar { height: 48px; padding: 0 8px; }
+  [data-look="midnight"] .main { gap: 6px; }
+  [data-look="midnight"] .center { gap: 6px; }
+  [data-look="midnight"] .grid { overflow: hidden; }
+  [data-look="midnight"] .bottom { overflow: hidden; }
+  [data-look="midnight"] .bottom.collapsed { height: 44px !important; }
+  [data-look="midnight"] .rail {
+    margin-bottom: calc(6px + env(safe-area-inset-bottom));
+    padding: 4px;
+    border-radius: 20px;
+    background: var(--panel);
+  }
+  [data-look="midnight"] .rail-btn { min-width: 34px; border-radius: 14px; }
+  [data-look="midnight"] .rail-btn::after { font-size: 9.5px; letter-spacing: -0.02em; }
+  [data-look="midnight"] :is(.rail-btn.active, .rail-btn.on) { background: var(--accent); color: #06122b; }
+  [data-look="midnight"] .rail .glider-pill { display: none; }
+  [data-look="midnight"] :is(.side, .bottom:not(.collapsed)) {
+    bottom: calc(66px + env(safe-area-inset-bottom));
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    overflow: hidden;
+  }
+  [data-look="midnight"] .wl-row { margin: 0 6px; }
+
+  /* Daylight: the blue band with folder tabs, big symbol, a white menu with a blue highlight */
+  [data-look="daylight"] .tabbar { height: 44px; padding: 0 10px; align-items: flex-end; box-shadow: none; }
+  [data-look="daylight"] .tabbar .brand { align-self: center; padding-right: 12px; }
+  [data-look="daylight"] .tabbar .status { align-self: center; }
+  [data-look="daylight"] .ctab { height: 34px; border-radius: 10px 10px 0 0; padding-inline: 14px; }
+  [data-look="daylight"] .ctab-label { font-size: 14px; }
+  [data-look="daylight"] .tab-add { margin-bottom: 4px; }
+  [data-look="daylight"] .topbar { height: 54px; }
+  [data-look="daylight"] .symbol-btn { font-size: 21px; }
+  [data-look="daylight"] .tf-group button { height: 34px; }
+  [data-look="daylight"] .rail { background: #fff; border-top: 1px solid var(--border); }
+  [data-look="daylight"] .rail-btn { border-radius: 12px; }
+  [data-look="daylight"] .rail-btn::after { font-size: 10px; font-weight: 600; letter-spacing: -0.01em; }
+  [data-look="daylight"] :is(.rail-btn.active, .rail-btn.on) { background: #0b5cff; color: #fff; }
+  [data-look="daylight"] .rail .glider-pill { display: none; }
+  [data-look="daylight"] .qbox.folded { width: 200px; }
+  [data-look="daylight"] .side-head { height: 52px; font-size: 20px; }
+  [data-look="daylight"] .tabs { height: 46px; }
+  [data-look="daylight"] .bottom.collapsed { height: 47px !important; }
+
+  /* Blackout: cells and hairlines everywhere, the chosen thing turns white */
+  [data-look="blackout"] .tabbar { height: 32px; padding: 0 0 0 8px; gap: 0; box-shadow: none; }
+  [data-look="blackout"] .brand svg { display: none; }
+  [data-look="blackout"] .brand-name { margin: 0 8px 0 0; }
+  [data-look="blackout"] .ctabs { height: 100%; gap: 0; }
+  [data-look="blackout"] .ctab { height: 100%; border-left: 1px solid var(--border); padding-inline: 12px; }
+  [data-look="blackout"] .topbar { height: 40px; padding: 0; box-shadow: none; }
+  [data-look="blackout"] .topbar .tb { height: 100%; }
+  [data-look="blackout"] .symbol-btn { border-right: 1px solid var(--border); }
+  [data-look="blackout"] .topbar .sep { height: 100%; margin: 0; }
+  [data-look="blackout"] .tf-group { height: 100%; gap: 0; }
+  [data-look="blackout"] .tf-group button { height: 100%; }
+  [data-look="blackout"] .rail { padding: 0 0 env(safe-area-inset-bottom); background: #000; border-top: 1px solid var(--border); }
+  [data-look="blackout"] .rail-btn { height: 52px; border-right: 1px solid #1a1a1a; }
+  [data-look="blackout"] .rail-btn { min-width: 36px; }
+  [data-look="blackout"] .rail-btn::after { font-size: 10px; }
+  [data-look="blackout"] :is(.rail-btn.active, .rail-btn.on) { background: #f2f2f2; color: #000; }
+  [data-look="blackout"] .rail .glider-pill { display: none; }
+  [data-look="blackout"] .drawbar { padding: 0; }
+  [data-look="blackout"] .drawbar button { height: 100%; border-right: 1px solid #1a1a1a; }
+  [data-look="blackout"] .tabs { height: 36px; padding: 0; }
+  [data-look="blackout"] .tabs button { height: 100%; padding-inline: 12px; }
+  [data-look="blackout"] .bottom.collapsed { height: 37px !important; }
+  [data-look="blackout"] .wl-row { padding: 9px 12px; border-bottom: 1px solid #1a1a1a; }
+}
+/* a phone on its side: Midnight's panels stop above its smaller menu card */
+@media (max-height: 500px) and (pointer: coarse) {
+  [data-look="midnight"] :is(.side, .bottom:not(.collapsed)) { bottom: calc(54px + env(safe-area-inset-bottom)); }
+  [data-look="blackout"] .rail-btn { height: 38px; }
+}
+
 /* The GitHub version: hide what needs the full app's server. */
 [data-panel="news"],
 [data-panel="calendar"],
