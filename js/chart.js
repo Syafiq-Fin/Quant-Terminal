@@ -1420,7 +1420,9 @@ export class ChartPane {
     for (const note of this.notes || [])
       html += `<div class="row note">${esc(note)}</div>`;
     this.legendEl.innerHTML = html;
-    this.legendEl.onclick = (e) => {
+    // The legend is rebuilt on every price tick, which can swap a button out between mouse-down and
+    // mouse-up and swallow the click. So act on release (pointerup); keyboard presses still arrive as clicks.
+    const run = (e) => {
       const btn = e.target.closest("[data-act]");
       if (!btn) return;
       const act = btn.dataset.act;
@@ -1447,6 +1449,12 @@ export class ChartPane {
         this.app.persist();
       }
       if (act === "settings") this.app.openIndicatorSettings(this, ind);
+    };
+    this.legendEl.onpointerup = (e) => {
+      if (e.button === 0) run(e);
+    };
+    this.legendEl.onclick = (e) => {
+      if (e.detail === 0) run(e);
     };
   }
 
