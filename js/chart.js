@@ -1374,6 +1374,14 @@ export class ChartPane {
   }
 
   updateLegend(index = null) {
+    // A finger on the legend keeps its buttons alive: a touch is delivered to the exact button it
+    // started on, so rebuilding it every tick would lose the tap. Redraw when the finger lifts.
+    if (this.legendHold) {
+      this.legendDirty = true;
+      this.legendIdx = index;
+      return;
+    }
+    this.legendDirty = false;
     const n = this.shown.length;
     const i = index ?? n - 1;
     const b = this.shown[i],
@@ -1450,12 +1458,26 @@ export class ChartPane {
       }
       if (act === "settings") this.app.openIndicatorSettings(this, ind);
     };
-    this.legendEl.onpointerup = (e) => {
-      if (e.button === 0) run(e);
+    this.legendEl.onpointerdown = () => {
+      this.legendHold = true;
+      clearTimeout(this.legendHoldTimer);
+      this.legendHoldTimer = setTimeout(() => this.releaseLegend(), 2500); // never stay frozen
     };
+    this.legendEl.onpointerup = (e) => {
+      this.legendHold = false;
+      if (e.button === 0) run(e);
+      this.releaseLegend();
+    };
+    this.legendEl.onpointercancel = () => this.releaseLegend();
     this.legendEl.onclick = (e) => {
       if (e.detail === 0) run(e);
     };
+  }
+
+  releaseLegend() {
+    clearTimeout(this.legendHoldTimer);
+    this.legendHold = false;
+    if (this.legendDirty) this.updateLegend(this.legendIdx);
   }
 
   // ---------- indicators ----------
