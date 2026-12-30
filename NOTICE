@@ -18,3 +18,8 @@ Smart Money Concepts (custom/smart-money-concepts.js)
 Copyright LuxAlgo. Converted from their Pine Script to JavaScript, with the changes listed at the
 top of the file. This one file is licensed under CC BY-NC-SA 4.0 (credit, no commercial use, share
 alike), not MIT: https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+ATR RSI Combo (custom/atr-rsi-combo.js)
+RSI Heatmap portion copyright BigBeluga. Converted from Pine Script to JavaScript, with the changes
+listed at the top of the file. This one file is licensed under CC BY-NC-SA 4.0 (credit, no commercial
+use, share alike), not MIT: https://creativecommons.org/licenses/by-nc-sa/4.0/
