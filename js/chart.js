@@ -579,9 +579,45 @@ export class ChartPane {
   }
 
   // `ahead`: that many bars further right, which can be past the last bar.
+  // The library only places whole bar numbers (anything between returns 0), so in-between times,
+  // like a daily point on a weekly chart, are worked out from the bars either side.
   timeToX(utc, ahead = 0) {
     const l = this.logicalOf(utc);
-    return l == null ? null : this.chart.timeScale().logicalToCoordinate(l + ahead);
+    if (l == null) return null;
+    const ts = this.chart.timeScale(),
+      at = l + ahead,
+      i = Math.floor(at + 1e-6),
+      f = at - i;
+    const a = ts.logicalToCoordinate(i);
+    if (a == null || f < 1e-6) return a;
+    const b = ts.logicalToCoordinate(i + 1);
+    return b == null ? null : a + (b - a) * f;
+  }
+
+  // ---------- which drawings the chart holds ----------
+  // They belong to `drawSymbol`, which changes as soon as the symbol does. `dataSymbol` is what
+  // the candles show; while the two differ, drawings are hidden and can't be changed.
+  setDrawingSymbol(symbol) {
+    if (symbol !== this.drawSymbol) {
+      this.drawSymbol = symbol;
+      this.drawings.temp = null;
+      this.drawings.selected = null;
+    }
+    this.showDrawings();
+  }
+  showDrawings() {
+    if (!this.drawSymbol) return;
+    const id = this.drawings.selected?.id;
+    this.drawBase = this.app.getDrawings(this.drawSymbol);
+    this.drawings.items = structuredClone(this.drawBase);
+    this.drawings.selected = this.drawings.items.find((d) => d.id === id) || null;
+    this.drawings.update();
+  }
+  saveDrawings() {
+    this.app.saveDrawings(this.drawSymbol, this.drawings.items, this.drawBase);
+  }
+  get drawReady() {
+    return this.drawSymbol === this.dataSymbol;
   }
 
   formatPrice(v) {
@@ -594,6 +630,7 @@ export class ChartPane {
     this.stopLive();
     this.showMsg(`Loading ${ticker(this.cfg.symbol)}…`);
     this.el.classList.add("loading"); // soft fade until the new data is drawn
+    this.setDrawingSymbol(this.cfg.symbol);
     try {
       const limit = this.app.settings.bars || 3000;
       const r = await api.candles(this.cfg.symbol, this.cfg.tf, limit);
@@ -608,7 +645,8 @@ export class ChartPane {
       this.others = {};
       this.replay = null;
       this.el.querySelector(".replay-bar")?.remove();
-      this.drawings.setItems(this.app.getDrawings(r.symbol));
+      this.dataSymbol = r.symbol;
+      this.setDrawingSymbol(r.symbol);
       this.showMsg(
         this.bars.length ? "" : "No data for this symbol and timeframe.",
       );
@@ -1542,6 +1580,7 @@ export class ChartPane {
       this.drawings.update();
       return;
     }
+    if (!this.drawReady) return void this.app.toast("Wait for the chart to load.");
     const def = TOOL_BY_ID[tool];
     const d = this.drawings;
     const pt = this.adjustPoint(this.pointAt(p), d.temp?.points.at(-2), p.mods);
@@ -1570,7 +1609,7 @@ export class ChartPane {
       }
       d.items.push(item);
       d.selected = item;
-      this.app.saveDrawings(this.cfg.symbol, d.items);
+      this.saveDrawings();
       if (!this.app.settings.stayInDrawMode) this.app.setTool("cursor");
     }
     d.update();
@@ -1601,9 +1640,11 @@ export class ChartPane {
   }
 
   // Cursor tool: drag a drawing to move it, or drag one of its points to resize it.
+  // A finger moves a selected drawing only by a point, or after resting on it for a moment:
+  // a swipe that merely starts on a drawing scrolls the chart.
   startDrag(e) {
     const touch = e.type === "touchstart";
-    if (this.app.tool !== "cursor" || (!touch && e.button !== 0)) return;
+    if (this.app.tool !== "cursor" || !this.drawReady || (!touch && e.button !== 0)) return;
     const at = (ev) => (touch ? ev.touches[0] : ev);
     const r = this.chartEl.getBoundingClientRect();
     const x0 = at(e).clientX - r.left,
@@ -1613,15 +1654,45 @@ export class ChartPane {
     const near = touch ? 20 : 7; // a finger is less exact than a mouse
     const handle = d.selected ? d.handleAt(d.selected, x0, y0, near) : -1;
     const item = handle >= 0 ? d.selected : d.hitTest(x0, y0, near);
-    // Scrolling the chart often starts on a drawing, so a finger only moves one that's selected (tap it first).
-    if (!item || (touch && item !== d.selected)) return;
-    e.stopPropagation(); // keeps the chart from panning while the drawing moves
-    e.preventDefault();
+    if (!item || (touch && item !== d.selected)) return; // tap it first
+    const start = () => this.drag(e, item, handle, x0, y0);
+    if (!touch || handle >= 0) {
+      e.stopPropagation(); // keeps the chart from panning while the drawing moves
+      e.preventDefault();
+      return void start();
+    }
+    const stop = () => {
+      clearTimeout(timer);
+      window.removeEventListener("touchmove", moved, true);
+      window.removeEventListener("touchend", stop, true);
+      window.removeEventListener("touchcancel", stop, true);
+    };
+    const moved = (ev) => {
+      const t = ev.touches[0];
+      if (ev.touches.length > 1 || Math.hypot(t.clientX - r.left - x0, t.clientY - r.top - y0) > 8) stop();
+    };
+    const timer = setTimeout(() => {
+      stop();
+      this.chart.applyOptions({ handleScroll: false, handleScale: false });
+      navigator.vibrate?.(15);
+      start();
+    }, 250);
+    window.addEventListener("touchmove", moved, true);
+    window.addEventListener("touchend", stop, true);
+    window.addEventListener("touchcancel", stop, true);
+  }
+
+  drag(e, item, handle, x0, y0) {
+    const touch = e.type === "touchstart";
+    const at = (ev) => (touch ? ev.touches[0] : ev);
+    const r = this.chartEl.getBoundingClientRect();
+    const d = this.drawings;
     d.selected = item;
     d.update();
     const orig = item.points.map((p) => ({ ...p }));
     const ts = this.chart.timeScale();
     const move = (ev) => {
+      if (touch) ev.preventDefault();
       const x = at(ev).clientX - r.left,
         y = at(ev).clientY - r.top;
       if (handle >= 0) {
@@ -1629,8 +1700,10 @@ export class ChartPane {
         const anchor = orig[handle === 0 ? 1 : 0];
         if (pt) item.points[handle] = this.adjustPoint(pt, anchor, ev);
       } else {
+        // by whole bars, so each point keeps its place within a bar
+        const bars = ts.coordinateToLogical(x) - ts.coordinateToLogical(x0);
         item.points = orig.map((p) => {
-          const time = this.timeOfLogical(ts.coordinateToLogical(this.timeToX(p.time) + x - x0));
+          const time = bars ? Math.round(this.timeOfLogical(this.logicalOf(p.time) + bars)) : p.time;
           const price = this.main.coordinateToPrice(this.main.priceToCoordinate(p.price) + y - y0);
           return time == null || price == null ? p : { ...p, time, price };
         });
@@ -1641,10 +1714,10 @@ export class ChartPane {
     const up = () => {
       window.removeEventListener(moves, move);
       for (const t of ends) window.removeEventListener(t, up);
-      if (item.points.some((p, i) => p.time !== orig[i].time || p.price !== orig[i].price))
-        this.app.saveDrawings(this.cfg.symbol, d.items);
+      if (touch) this.chart.applyOptions({ handleScroll: true, handleScale: true });
+      if (item.points.some((p, i) => p.time !== orig[i].time || p.price !== orig[i].price)) this.saveDrawings();
     };
-    window.addEventListener(moves, move);
+    window.addEventListener(moves, move, { passive: false });
     for (const t of ends) window.addEventListener(t, up);
   }
 
@@ -1654,7 +1727,7 @@ export class ChartPane {
     d.items = d.items.filter((x) => x !== d.selected);
     d.selected = null;
     d.update();
-    this.app.saveDrawings(this.cfg.symbol, d.items);
+    this.saveDrawings();
     return true;
   }
 
@@ -1663,7 +1736,7 @@ export class ChartPane {
     this.drawings.selected = null;
     this.drawings.temp = null;
     this.drawings.update();
-    this.app.saveDrawings(this.cfg.symbol, []);
+    this.saveDrawings();
   }
 
   setInteractive(on) {

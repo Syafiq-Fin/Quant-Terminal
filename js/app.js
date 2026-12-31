@@ -1,8 +1,9 @@
 import { api, download, esc, ticker, exchange } from "./api.js";
 import { KINDS, POPULAR, rank } from "./symbol-catalog.js";
+import * as drawStore from "./draw-store.js";
 import { WEB, customUrl, onAlert } from "./transport.js";
 import { ChartPane, CHART_TYPES, newUid } from "./chart.js";
-import { TOOLS } from "./drawings.js";
+import { TOOLS, TOOL_BY_ID } from "./drawings.js";
 import {
   INDICATORS,
   BY_ID,
@@ -74,6 +75,8 @@ class App {
     } catch {
       /* first run */
     }
+    drawStore.migrate(state.drawings);
+    delete state.drawings; // they live in draw-store.js now
     this.state = {
       layout: "1",
       panes: [
@@ -89,7 +92,6 @@ class App {
       ],
       watchlists: DEFAULT_WATCHLISTS,
       activeWatchlist: "Main",
-      drawings: {},
       settings: {},
       paper: null,
       strategies: {},
@@ -123,6 +125,28 @@ class App {
     initPhone(this);
     this.checkHealth();
     setInterval(() => this.checkHealth(), 60000);
+    this.watchSaving();
+  }
+
+  // Only what this window changes gets saved, and changes from other windows are picked up.
+  watchSaving() {
+    // what is really in storage (on a first visit, nothing), so that everything else gets written
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem("qt-state")) || {}; } catch { /* unreadable */ }
+    this.savedJson = {};
+    for (const k of Object.keys(this.state)) if (k in stored) this.savedJson[k] = JSON.stringify(this.state[k]);
+    addEventListener("pagehide", () => this.flush());
+    document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && this.flush());
+    addEventListener("storage", (e) => {
+      if (e.key === "qt-drawings" || e.key === null) for (const p of this.panes) p.showDrawings();
+      if (e.key !== "qt-state" || !e.newValue) return;
+      const lists = JSON.parse(e.newValue).watchlists;
+      if (!lists || JSON.stringify(lists) === JSON.stringify(this.state.watchlists)) return;
+      this.state.watchlists = lists;
+      this.savedJson.watchlists = JSON.stringify(lists);
+      if (!lists[this.state.activeWatchlist]) this.state.activeWatchlist = Object.keys(lists)[0];
+      this.panels?.onWatchlistsChanged();
+    });
   }
 
   // ---------- persistence ----------
@@ -131,40 +155,66 @@ class App {
     this.state.active = this.panes.indexOf(this.active);
     this.tabs?.saveCurrent();
     clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(
-      () =>
-        api
-          .put("/api/state", this.state)
-          .catch((e) => this.toast(`Couldn't save: ${e.message}`, "err")),
-      400,
-    );
+    this.saveTimer = setTimeout(() => this.flush(), 400);
+  }
+  flush() {
+    clearTimeout(this.saveTimer);
+    if (!this.savedJson) return;
+    const changed = {};
+    for (const [k, v] of Object.entries(this.state)) {
+      const json = JSON.stringify(v);
+      if (json === this.savedJson[k]) continue;
+      changed[k] = v;
+      this.savedJson[k] = json;
+    }
+    if (!Object.keys(changed).length) return;
+    api.put("/api/state", changed).catch((e) => {
+      for (const k of Object.keys(changed)) delete this.savedJson[k]; // try again next time
+      this.toast(`Couldn't save: ${e.message}`, "err");
+    });
   }
   getDrawings(symbol) {
-    return structuredClone(this.state.drawings[symbol] || []);
+    return drawStore.getDrawings(symbol);
   }
-  saveDrawings(symbol, items) {
-    // Every drawing change comes through here, so this is where undo history is kept.
-    const before = structuredClone(this.state.drawings[symbol] || []);
-    this.state.drawings[symbol] = items.map(
-      ({ id, type, points, text, color, rr }) => ({
-        id,
-        type,
-        points,
-        text,
-        color,
-        rr,
-      }),
-    );
-    const after = structuredClone(this.state.drawings[symbol]);
-    if (JSON.stringify(before) !== JSON.stringify(after)) {
-      this.undoStack.push({ symbol, before, after });
+  // `base`: what the chart held before this change. Every drawing change comes through here,
+  // so this is where undo history is kept.
+  saveDrawings(symbol, items, base) {
+    let step;
+    try {
+      step = drawStore.changeDrawings(symbol, base, items);
+    } catch (e) {
+      return void this.toast(`Couldn't save the drawing: ${e.message}`, "err");
+    }
+    if (JSON.stringify(step.before) !== JSON.stringify(step.after)) {
+      this.undoStack.push({ symbol, ...step });
       if (this.undoStack.length > 100) this.undoStack.shift();
       this.redoStack = [];
     }
-    for (const p of this.panes)
-      if (p.cfg.symbol === symbol && p.drawings.items !== items)
-        p.drawings.setItems(this.getDrawings(symbol));
-    this.persist();
+    for (const p of this.panes) if (p.drawSymbol === symbol) p.showDrawings();
+    navigator.storage?.persist?.().catch(() => {}); // ask the browser not to clear it
+  }
+
+  openDrawingBackup() {
+    const card = this.modal(
+      "Backup drawings",
+      `<p class="muted">Drawings are kept only in this browser. Save a file now and then, or to move them to another phone or computer.</p>
+      <div class="backup-row"><button type="button" class="btn" id="bkSave">Save backup file</button><button type="button" class="btn" id="bkLoad">Restore from file</button></div>
+      <input type="file" id="bkFile" accept=".json,application/json" hidden>`,
+    );
+    card.querySelector("#bkSave").onclick = () =>
+      download(`drawings-${new Date().toISOString().slice(0, 10)}.json`, drawStore.backupText(), "application/json");
+    const file = card.querySelector("#bkFile");
+    card.querySelector("#bkLoad").onclick = () => file.click();
+    file.onchange = async () => {
+      try {
+        const n = drawStore.restoreBackup(await file.files[0].text(), new Set(Object.keys(TOOL_BY_ID)));
+        for (const p of this.panes) p.showDrawings();
+        this.closeModal();
+        this.toast(`Restored ${n} drawing${n === 1 ? "" : "s"}.`);
+      } catch (e) {
+        this.toast(e instanceof SyntaxError ? "That file can't be read." : e.message, "err");
+      }
+    };
   }
 
   // Ctrl+Z / Ctrl+Y (Cmd on Mac), or the arrows on the drawing toolbar.
@@ -173,15 +223,14 @@ class App {
     const step = from.pop();
     if (!step) return this.toast(redo ? "Nothing to redo." : "Nothing to undo.");
     (redo ? this.undoStack : this.redoStack).push(step);
-    this.state.drawings[step.symbol] = structuredClone(redo ? step.after : step.before);
+    drawStore.changeDrawings(step.symbol, redo ? step.before : step.after, redo ? step.after : step.before);
     let shown = false;
     for (const p of this.panes)
-      if (p.cfg.symbol === step.symbol) {
+      if (p.drawSymbol === step.symbol) {
         p.drawings.temp = null;
-        p.drawings.setItems(this.getDrawings(step.symbol));
+        p.showDrawings();
         shown = true;
       }
-    this.persist();
     if (!shown) this.toast(`${redo ? "Redid" : "Undid"} a drawing change on ${ticker(step.symbol)}.`);
   }
 
@@ -513,6 +562,7 @@ class App {
       '<hr><button data-act="alert" title="Alert when price crosses the selected line"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 20h4"/></svg></button>' +
       '<button data-act="delete" title="Delete selected drawing (Delete key)"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>' +
       '<button data-act="clear" title="Remove all drawings on this symbol"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button>' +
+      '<button data-act="backup" title="Back up or restore drawings"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>' +
       '<button data-act="star" class="star" title="Show / hide the floating drawing bar"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9 6.8 19.7l1-5.9-4.3-4.1 5.9-.8z"/></svg></button>';
     bar.onclick = (e) => {
       const b = e.target.closest("button");
@@ -521,6 +571,7 @@ class App {
         this.setTool(this.tool === b.dataset.tool ? "cursor" : b.dataset.tool);
       if (b.dataset.act === "star") this.floatbar.toggle();
       if (b.dataset.act === "undo") this.undoDrawing();
+      if (b.dataset.act === "backup") this.openDrawingBackup();
       if (b.dataset.act === "redo") this.undoDrawing(true);
       if (b.dataset.act === "alert") this.alertOnSelectedDrawing();
       if (b.dataset.act === "delete" && !this.active.deleteSelectedDrawing())

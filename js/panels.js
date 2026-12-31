@@ -1785,6 +1785,7 @@ export function initPanels(app) {
     bottomEl.classList.add("collapsed");
   };
   P.showBottom = showBottom;
+  P.onWatchlistsChanged = () => sideOpen() && sideTab === "watchlist" && renderWatchlist();
   P.showSide = showSide;
   P.openAlertDialog = openAlertDialog;
   let lastSymbol = null;
