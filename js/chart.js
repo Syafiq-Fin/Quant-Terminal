@@ -1434,7 +1434,7 @@ export class ChartPane {
       const btn = e.target.closest("[data-act]");
       if (!btn) return;
       const act = btn.dataset.act;
-      if (act === "symbol") return this.app.openSymbolSearch();
+      if (act === "symbol") return void setTimeout(() => this.app.openSymbolSearch(), 80); // same reason as settings, below
       if (act === "fold") {
         this.cfg.legendFolded = !this.cfg.legendFolded;
         this.app.persist();

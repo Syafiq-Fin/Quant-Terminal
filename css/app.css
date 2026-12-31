@@ -1374,6 +1374,77 @@ h4 {
   font-size: 12px;
   white-space: nowrap;
 }
+.sym-card .modal-body {
+  padding-top: 0;
+  height: 62vh;
+}
+.sym-card .search-in {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin-top: 12px;
+  background: var(--panel);
+}
+.sym-kinds {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 8px 0 0;
+  scrollbar-width: none;
+}
+.sym-kinds button {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.sym-kinds button.on {
+  background: var(--active);
+  color: var(--text);
+}
+.sym-list .item {
+  align-items: center;
+}
+.sym-list .sym-main {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sym-add {
+  flex: none;
+  width: 34px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 16px;
+  cursor: pointer;
+}
+.sym-add.on {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.sym-more {
+  width: 100%;
+  margin-top: 8px;
+}
+.wl-add {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  color: var(--muted);
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .list .group {
   color: var(--muted);
   font-size: 11px;

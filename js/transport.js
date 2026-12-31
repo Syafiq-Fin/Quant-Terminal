@@ -8,6 +8,7 @@ import * as store from "../server/store.js";
 import { futuresData } from "../server/futures.js";
 import { scan } from "../server/scan.js";
 import { BUILT_IN } from "../custom/list.js";
+import { cryptoRow } from "./symbol-catalog.js";
 
 export const WEB = true;
 
@@ -58,6 +59,29 @@ async function search(q) {
   });
 }
 
+// Everything this version can chart, for the search list. Coins only on other exchanges come from search().
+async function catalog() {
+  const [bin, perps, deriv] = await Promise.all([data.binanceSymbolMap(), data.perpSymbols().catch(() => new Set()), data.derivSymbols()]);
+  const rows = [];
+  for (const [t, s] of bin) rows.push(cryptoRow(`BINANCE:${t}`, s.base, s.quote));
+  for (const t of perps) {
+    const m = /^([A-Z0-9]+?)(USDT|USDC)$/.exec(t);
+    if (m) rows.push(cryptoRow(`BINANCE:${t}.P`, m[1], m[2], true));
+  }
+  const FX = ["EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF", "NZDUSD", "EURGBP", "EURJPY", "GBPJPY", "AUDJPY", "EURAUD", "EURCHF", "GBPAUD", "EURCAD", "GBPCHF", "AUDCAD", "AUDNZD", "CADJPY", "CHFJPY", "NZDJPY", "GBPCAD", "GBPNZD", "EURNZD", "AUDCHF"];
+  const pairs = new Set([...FX, ...[...deriv.keys()].filter((t) => /^FRX[A-Z]{6}$/.test(t) && !/^FRXX/.test(t)).map((t) => t.slice(3))]);
+  for (const t of pairs)
+    if (!deriv.size || deriv.has(`FRX${t}`))
+      rows.push({ symbol: `FX:${t}`, base: t.slice(0, 3), quote: t.slice(3), kind: "forex", name: `${t.slice(0, 3)} / ${t.slice(3)}`, type: "forex", exchange: "FX" });
+  for (const [t, name] of [["XAUUSD", "Gold"], ["XAGUSD", "Silver"], ["XPTUSD", "Platinum"], ["XPDUSD", "Palladium"]])
+    if (!deriv.size || deriv.has(`FRX${t}`))
+      rows.push({ symbol: `FX:${t}`, base: t.slice(0, 3), quote: "USD", kind: "metal", name, type: "commodity", exchange: "FX" });
+  for (const [t, d] of deriv)
+    if (d.market === "synthetic_index")
+      rows.push({ symbol: `DERIV:${t}`, kind: "synthetic", name: d.name, type: "synthetic index", exchange: "Deriv" });
+  return rows;
+}
+
 async function webhookTest({ url }) {
   alerts.checkWebhook(url);
   const text = "Syafiq test alert";
@@ -75,6 +99,7 @@ const ROUTES = {
   },
   "GET /api/resolve": (q) => data.resolve(q.symbol),
   "GET /api/search": (q) => search(q.q),
+  "GET /api/catalog": catalog,
   "GET /api/spread": (q) => data.getSpread(q.symbol),
   "GET /api/candles": (q) => data.getCandles(q.symbol, q.tf, q.limit),
   "GET /api/futures": (q) => futuresData(q.symbol, q.tf, q.from),

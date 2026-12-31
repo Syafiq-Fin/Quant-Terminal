@@ -19,6 +19,7 @@ export const api = {
     ),
   quotes: (symbols) =>
     req("GET", `/api/quotes?symbols=${encodeURIComponent(symbols.join(","))}`),
+  catalog: () => req("GET", "/api/catalog"),
   search: (q) => req("GET", `/api/search?q=${encodeURIComponent(q)}`),
 };
 

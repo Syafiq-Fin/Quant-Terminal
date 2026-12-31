@@ -349,7 +349,7 @@ export function initPanels(app) {
   function renderWatchlist() {
     const names = Object.keys(app.state.watchlists);
     side.innerHTML = `<div class="wl-head"><select class="in" id="wlSel"><option value="" ${showAll() ? "selected" : ""}>All lists</option>${names.map((n) => `<option ${!showAll() && n === app.state.activeWatchlist ? "selected" : ""}>${esc(n)}</option>`).join("")}</select><button class="btn small" id="wlNew" title="New list">+ List</button><button class="btn small" id="wlDel" title="Delete this list">Delete</button></div>
-      <div style="padding:8px;display:flex;gap:6px"><input class="in" id="wlAdd" placeholder="Add symbol to ${esc(app.state.activeWatchlist)} (Enter)" style="flex:1;min-width:0"><select class="in" id="wlSort" style="width:auto" title="Sort the list">${Object.entries(SORTS).map(([k, l]) => `<option value="${k}" ${k === (app.state.watchlistSort || "own") ? "selected" : ""}>${l}</option>`).join("")}</select></div><div id="wlRows"></div>`;
+      <div style="padding:8px;display:flex;gap:6px"><button type="button" class="in wl-add" id="wlAdd">+ Add symbol to ${esc(app.state.activeWatchlist)}</button><select class="in" id="wlSort" style="width:auto" title="Sort the list">${Object.entries(SORTS).map(([k, l]) => `<option value="${k}" ${k === (app.state.watchlistSort || "own") ? "selected" : ""}>${l}</option>`).join("")}</select></div><div id="wlRows"></div>`;
     $("#wlSel").onchange = (e) => {
       app.state.watchlistShowAll = !e.target.value;
       if (e.target.value) app.state.activeWatchlist = e.target.value;
@@ -378,22 +378,14 @@ export function initPanels(app) {
       app.persist();
       renderWatchlist();
     };
-    $("#wlAdd").onkeydown = async (e) => {
-      if (e.key !== "Enter" || !e.target.value.trim()) return;
-      try {
-        const r = await api.get(
-          `/api/resolve?symbol=${encodeURIComponent(e.target.value.trim())}`,
-        );
-        const list = wlSymbols();
-        if (!list.includes(r.id)) list.push(r.id);
-        e.target.value = "";
-        app.persist();
-        drawRows();
-        refreshQuotes();
-      } catch (err) {
-        app.toast(err.message, "err");
-      }
-    };
+    $("#wlAdd").onclick = () =>
+      app.openSymbolSearch("", null, `Add to ${app.state.activeWatchlist}`, {
+        addOnly: true,
+        onAdd: () => {
+          drawRows();
+          refreshQuotes();
+        },
+      });
     const rows = $("#wlRows");
     rows.onclick = (e) => {
       const head = e.target.closest(".wl-list-head");

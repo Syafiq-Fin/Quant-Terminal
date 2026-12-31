@@ -1,4 +1,5 @@
 import { api, download, esc, ticker, exchange } from "./api.js";
+import { KINDS, POPULAR, rank } from "./symbol-catalog.js";
 import { WEB, customUrl, onAlert } from "./transport.js";
 import { ChartPane, CHART_TYPES, newUid } from "./chart.js";
 import { TOOLS } from "./drawings.js";
@@ -559,77 +560,162 @@ class App {
     $("#modalCard").innerHTML = "";
   }
 
-  openSymbolSearch(initial = "", onPick = null, title = "Symbol search") {
+  // Suggestions before anything is typed, every match from the first letter, and a button on each
+  // row to add it to the watchlist. `addOnly`: opened from the watchlist, so a tap adds and stays.
+  openSymbolSearch(initial = "", onPick = null, title = "Symbol search", { addOnly = false, onAdd = null } = {}) {
     const card = this.modal(
       title,
-      `<input class="search-in" id="symQ" placeholder="${WEB ? "BTC, ETH, SOL/BTC, EURUSD, XAUUSD…" : "BTC, AAPL, EURUSD, ^FTSE, VOD.L…"}" autocomplete="off" value="${esc(initial)}"><div class="list" id="symList"></div><div class="hint-text" style="margin-top:8px">${WEB ? "Crypto comes from Binance, or another exchange if Binance is blocked where you are. Forex and gold: Deriv." : "Crypto: Binance (falls back to Coinbase and Kraken). US stocks and ETFs: Nasdaq. Forex: Kraken. Global indices, futures and non-US stocks use Yahoo symbols (YAHOO:^FTSE, YAHOO:GC=F) when Yahoo is reachable."}</div>`,
+      `<input class="search-in" id="symQ" type="search" placeholder="Type a name: b, gold, eur…" autocomplete="off" autocorrect="off" spellcheck="false" value="${esc(initial)}"><div class="sym-kinds">${KINDS.map(([k, l]) => `<button type="button" data-kind="${k}" class="${k === "all" ? "on" : ""}">${l}</button>`).join("")}</div><div class="list sym-list" id="symList"></div>`,
     );
+    card.classList.add("sym-card");
     const q = card.querySelector("#symQ"),
-      list = card.querySelector("#symList");
-    let sel = 0,
-      results = [],
-      timer;
+      list = card.querySelector("#symList"),
+      body = card.querySelector(".modal-body");
+    let kind = "all", sel = 0, shown = [], extra = [], limit = 60, timer;
+    const listName = () => (this.state.watchlists?.[this.state.activeWatchlist] ? this.state.activeWatchlist : Object.keys(this.state.watchlists || {})[0]);
+    const saved = () => this.state.watchlists?.[listName()] || [];
+    const remember = (sym) => {
+      try {
+        localStorage.setItem("qt-recent-symbols", JSON.stringify([sym, ...recent().filter((x) => x !== sym)].slice(0, 8)));
+      } catch { /* private browsing: no recents */ }
+    };
+    const recent = () => {
+      try { return JSON.parse(localStorage.getItem("qt-recent-symbols")) || []; } catch { return []; }
+    };
+    const toggle = (sym) => {
+      const name = listName();
+      if (!name) return;
+      const rows = this.state.watchlists[name];
+      const at = rows.indexOf(sym);
+      if (at < 0) rows.push(sym);
+      else rows.splice(at, 1);
+      this.persist();
+      this.toast(`${ticker(sym)} ${at < 0 ? "added to" : "removed from"} ${name}`);
+      onAdd?.();
+      draw();
+    };
     const pick = (sym) => {
+      if (!sym) return;
+      remember(sym);
+      if (addOnly) return toggle(sym);
       this.closeModal();
       if (onPick) onPick(sym);
       else this.setSymbol(sym);
     };
-    const draw = () => {
-      list.innerHTML =
-        results
-          .map(
-            (r, i) =>
-              `<div class="item ${i === sel ? "sel" : ""}" data-i="${i}"><span><b>${esc(ticker(r.symbol))}</b> <span class="muted">${esc(r.name || "")}</span></span><span class="meta">${esc(r.type || "")} · ${esc(r.exchange || "")}</span></div>`,
-          )
-          .join("") ||
-        (q.value.trim()
-          ? `<div class="item" data-raw="1"><span>Open <b>${esc(q.value.trim().toUpperCase())}</b></span><span class="meta">press Enter</span></div>`
-          : "");
+    const row = (r, i) => {
+      const has = saved().includes(r.symbol);
+      return `<div class="item ${i === sel ? "sel" : ""}" data-i="${i}"><span class="sym-main"><b>${esc(ticker(r.symbol))}</b> <span class="muted">${esc(r.name || "")}</span></span><span class="meta">${esc(r.type || "")}</span><button type="button" class="sym-add ${has ? "on" : ""}" data-add="${i}" title="${has ? "Remove from watchlist" : "Add to watchlist"}" aria-label="${has ? "Remove from watchlist" : "Add to watchlist"}">${has ? "✓" : "+"}</button></div>`;
     };
-    const run = async () => {
+    // the rows on screen, in groups; `shown` is the same rows in one list, for the keyboard
+    const draw = () => {
+      const typed = q.value.trim();
+      const rows = this.catalogRows || [];
+      const volumes = this.catalogVolumes || new Map();
+      let groups;
+      if (typed) {
+        const hits = rank(rows, typed, kind, volumes);
+        const have = new Set(hits.map((r) => r.symbol));
+        const more = extra.filter((r) => !have.has(r.symbol) && kind === "all");
+        groups = [[`${hits.length + more.length} found`, [...hits, ...more]]];
+      } else {
+        const by = new Map(rows.map((r) => [r.symbol, r]));
+        const info = (s) => by.get(s) || { symbol: s, name: "", type: "" };
+        const fits = (r) => kind === "all" || r.kind === kind;
+        const old = recent().map(info).filter(fits);
+        const had = new Set(old.map((r) => r.symbol));
+        const top = POPULAR.map((s) => by.get(s)).filter((r) => r && fits(r) && !had.has(r.symbol));
+        const seen = new Set([...old, ...top].map((r) => r.symbol));
+        const rest = rank(rows, "", kind, volumes).filter((r) => !seen.has(r.symbol));
+        groups = [["Recent", old], ["Popular", top], [kind === "all" || kind === "spot" || kind === "perp" ? "Most traded" : "More", rest]];
+      }
+      shown = [];
+      let html = "";
+      for (const [head, items] of groups) {
+        const part = items.slice(0, Math.max(0, limit - shown.length));
+        if (!part.length) continue;
+        html += `<div class="group">${esc(head)}</div>` + part.map((r) => row(r, shown.push(r) - 1)).join("");
+      }
+      const total = groups.reduce((n, g) => n + g[1].length, 0);
+      if (total > shown.length) html += '<button type="button" class="btn sym-more" data-more>Show more</button>';
+      if (!shown.length)
+        html = !this.catalogRows
+          ? '<div class="group">Loading assets…</div>'
+          : typed
+            ? `<div class="item" data-raw="1"><span>Open <b>${esc(typed.toUpperCase())}</b></span><span class="meta">press Enter</span></div>`
+            : '<div class="group">Nothing here yet</div>';
+      list.innerHTML = html;
+    };
+    const fresh = () => { sel = 0; limit = 60; body.scrollTop = 0; draw(); };
+    // coins that only other exchanges list aren't in the catalogue, so ask the search as well
+    const lookFurther = async () => {
       const v = q.value.trim();
-      if (!v) {
-        results = [];
-        draw();
-        return;
-      }
-      try {
-        results = await api.search(v);
-      } catch {
-        results = [];
-      }
-      if (q.value.trim() === v) {
-        sel = 0;
-        draw();
-      }
+      if (v.length < 2) return;
+      let found = [];
+      try { found = await api.search(v); } catch { return; }
+      if (q.value.trim() === v) { extra = found; draw(); }
     };
     q.oninput = () => {
       clearTimeout(timer);
-      timer = setTimeout(run, 180);
+      extra = [];
+      fresh();
+      timer = setTimeout(lookFurther, 300);
     };
     q.onkeydown = (e) => {
-      if (e.key === "ArrowDown") {
-        sel = Math.min(sel + 1, results.length - 1);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        sel = Math.max(0, Math.min(sel + (e.key === "ArrowDown" ? 1 : -1), shown.length - 1));
         draw();
+        list.querySelector(".item.sel")?.scrollIntoView({ block: "nearest" });
         e.preventDefault();
       }
-      if (e.key === "ArrowUp") {
-        sel = Math.max(sel - 1, 0);
-        draw();
-        e.preventDefault();
+      if (e.key === "Enter") {
+        pick(shown[sel]?.symbol || q.value.trim().toUpperCase());
       }
-      if (e.key === "Enter") pick(results[sel]?.symbol || q.value.trim());
+    };
+    card.querySelector(".sym-kinds").onclick = (e) => {
+      const b = e.target.closest("[data-kind]");
+      if (!b) return;
+      kind = b.dataset.kind;
+      card.querySelectorAll("[data-kind]").forEach((x) => x.classList.toggle("on", x === b));
+      fresh();
     };
     list.onclick = (e) => {
+      if (e.target.closest("[data-more]")) { limit += 100; return draw(); }
+      const add = e.target.closest("[data-add]");
+      if (add) return toggle(shown[Number(add.dataset.add)].symbol);
       const it = e.target.closest(".item");
       if (!it) return;
-      pick(
-        it.dataset.raw ? q.value.trim() : results[Number(it.dataset.i)].symbol,
-      );
+      pick(it.dataset.raw ? q.value.trim().toUpperCase() : shown[Number(it.dataset.i)].symbol);
     };
-    q.focus();
-    q.setSelectionRange(q.value.length, q.value.length);
-    if (initial) run();
+    body.onscroll = () => {
+      if (body.scrollTop + body.clientHeight > body.scrollHeight - 200 && list.querySelector("[data-more]")) {
+        limit += 100;
+        draw();
+      }
+    };
+    draw();
+    // on a phone the keyboard would cover the suggestions: it opens when the box is tapped
+    if (!isPhone() || initial) {
+      q.focus();
+      q.setSelectionRange(q.value.length, q.value.length);
+    }
+    this.loadCatalog().then(() => list.isConnected && draw());
+    if (initial) lookFurther();
+  }
+
+  // Loaded once per visit; volumes arrive after, to order the lists by what's traded most.
+  loadCatalog() {
+    this.catalogLoad ||= (async () => {
+      const rows = await api.catalog();
+      if (!rows.length) throw new Error("empty");
+      this.catalogRows = rows;
+      api.get("/api/screener")
+        .then((list) => { this.catalogVolumes = new Map(list.map((r) => [r.symbol || `BINANCE:${r.ticker}`, r.volume])); })
+        .catch(() => {});
+    })().catch(() => {
+      this.catalogLoad = null; // try again next time
+      this.catalogRows ||= [];
+    });
+    return this.catalogLoad;
   }
 
   openIndicatorPicker() {
