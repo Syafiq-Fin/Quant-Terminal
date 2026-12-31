@@ -686,6 +686,19 @@ select.tb option {
 .legend .ind .name {
   color: var(--muted);
 }
+/* A long row cuts its numbers short (then its name), never its buttons. */
+.legend .ind .name,
+.legend .ind .vals {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.legend .ind .vals {
+  flex-shrink: 1000;
+}
+.legend .ind .acts {
+  flex: none;
+}
 .legend .ind .acts {
   display: inline-flex;
   gap: 2px;
@@ -2578,6 +2591,24 @@ body.guest [data-panel="editor"] {
   }
   .phone-only {
     display: grid;
+  }
+  /* indicator list: names and buttons only, big enough to tap */
+  .legend .ind {
+    width: max-content;
+    max-width: 100%;
+    line-height: 28px;
+    background: color-mix(in srgb, var(--bg) 78%, transparent);
+  }
+  .legend .ind .vals {
+    display: none;
+  }
+  .legend .ind .acts button {
+    width: 32px;
+    height: 28px;
+  }
+  .legend .ind .acts svg {
+    width: 17px;
+    height: 17px;
   }
   #tfCustom,
   .fbar,

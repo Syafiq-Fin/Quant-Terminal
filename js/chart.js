@@ -1456,7 +1456,9 @@ export class ChartPane {
         this.render(false);
         this.app.persist();
       }
-      if (act === "settings") this.app.openIndicatorSettings(this, ind);
+      // A tap sends its click just after this; opening at once would put the window under the finger
+      // and that click would tick or press whatever is there.
+      if (act === "settings") setTimeout(() => this.app.openIndicatorSettings(this, ind), 80);
     };
     this.legendEl.onpointerdown = () => {
       this.legendHold = true;
