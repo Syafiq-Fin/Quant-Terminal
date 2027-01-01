@@ -147,6 +147,7 @@ export class DrawingLayer {
     return [this._view];
   }
   update() {
+    this.pane.syncSel?.();
     this.requestUpdate?.();
   }
 
@@ -225,7 +226,40 @@ export class DrawingLayer {
         /* off-screen */
       }
     }
+    if (this.pane.aim) this.drawAim(ctx, size);
     ctx.restore();
+  }
+
+  // The aiming crosshair, and the spot the point will really go to (the magnet may move it).
+  drawAim(ctx, size) {
+    const { x, y } = this.pane.aim;
+    ctx.strokeStyle = COLORS.line;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(size.width, y);
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, size.height);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const pane = this.pane;
+    const pt = pane.adjustPoint(pane.pointAt({ point: { x, y }, logical: 0 }), null, {});
+    if (!pt) return;
+    const px = this.x(pt.time),
+      py = this.y(pt.price);
+    ctx.beginPath();
+    ctx.arc(px, py, 7, 0, Math.PI * 2);
+    ctx.stroke();
+    const text = pane.formatPrice(pt.price);
+    const w = ctx.measureText(text).width + 10;
+    const left = px + 12 + w > size.width ? px - 12 - w : px + 12;
+    ctx.fillStyle = COLORS.line;
+    ctx.fillRect(left, py - 24, w, 16);
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, left + 5, py - 16);
   }
 
   drawOne(ctx, size, d, active) {
@@ -421,13 +455,14 @@ export class DrawingLayer {
       default:
         break;
     }
-    if (active) {
+    if (active && !d.locked) {
+      const radius = matchMedia("(pointer: coarse)").matches ? 7 : 4;
       ctx.fillStyle = "#fff";
       ctx.strokeStyle = color;
       ctx.lineWidth = 1.5;
       for (const p of pts) {
         ctx.beginPath();
-        ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }

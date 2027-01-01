@@ -14,6 +14,7 @@ import {
   finishedBars,
 } from "../lib/series.js";
 import { logicalIn } from "../lib/draw-math.js";
+import { setAim, aimTouch, pressDrag, buildPaneExtras, syncSelBar } from "./placing.js";
 import { DrawingLayer, TOOL_BY_ID, constrain45, snapToOHLC } from "./drawings.js";
 import { VolumeProfile, SessionVolumeProfile, RangeVolumeProfile } from "./volume-profile.js";
 import { withFutures } from "../lib/futures.js";
@@ -236,6 +237,7 @@ export class ChartPane {
     this.clockEl = el.querySelector(".bar-clock");
     this.buildRangeBar(el.querySelector(".range-bar"));
     this.createChart();
+    buildPaneExtras(this, el);
     el.addEventListener("mousedown", () => app.setActive(this), true);
     this.clockTimer = setInterval(() => this.updateClock(), 1000);
   }
@@ -381,7 +383,7 @@ export class ChartPane {
     // Lightweight Charts drops a second click that lands within 500ms of the first (it waits for a
     // double-click), so drawing tools read native clicks instead.
     this.chartEl.addEventListener("click", (e) => {
-      if (this.app.tool === "cursor") return;
+      if (this.app.tool === "cursor" || this.skipClick) return;
       const r = this.chartEl.getBoundingClientRect();
       const x = e.clientX - r.left,
         y = e.clientY - r.top;
@@ -398,13 +400,14 @@ export class ChartPane {
       });
     });
     this.chartEl.addEventListener("mousemove", (e) => (this.mods = e), true);
-    this.chartEl.addEventListener("mousedown", (e) => this.startDrag(e), true);
+    this.chartEl.addEventListener("mousedown", (e) => (this.app.tool === "cursor" ? this.startDrag(e) : pressDrag(this, e)), true);
     // Fingers. The chart library swallows taps, so with a drawing tool it must not see them; then
     // the browser sends the ordinary click the tools read. A selected drawing can be dragged.
     this.chartEl.addEventListener("touchstart", (e) => {
       app.setActive(this);
-      if (app.tool !== "cursor") e.stopPropagation();
-      else if (e.touches.length === 1) this.startDrag(e);
+      if (app.tool !== "cursor") {
+        if (!aimTouch(this, e)) e.stopPropagation();
+      } else if (e.touches.length === 1) this.startDrag(e);
     }, { capture: true, passive: false });
     this.drawings = new DrawingLayer(this);
     this.makeMainSeries();
@@ -608,6 +611,9 @@ export class ChartPane {
   }
   saveDrawings() {
     this.app.saveDrawings(this.drawSymbol, this.drawings.items, this.drawBase);
+  }
+  syncSel() {
+    syncSelBar(this);
   }
   get drawReady() {
     return this.drawSymbol === this.dataSymbol;
@@ -1608,9 +1614,11 @@ export class ChartPane {
     d.update();
   }
 
-  // Shift locks the line to 45° steps from `anchor`; Ctrl (Cmd on Mac) snaps to the bar's open, high, low or close.
+  // Shift locks the line to 45° steps from `anchor`; the magnet (or Ctrl, Cmd on Mac) snaps to
+  // a candle's open, high, low or close. "weak" only snaps when the pointer is already close.
   adjustPoint(pt, anchor, mods) {
-    if (!pt || !mods) return pt;
+    if (!pt) return pt;
+    mods ||= {};
     let { time, price } = pt;
     if (mods.shiftKey && anchor) {
       const a = { x: this.timeToX(anchor.time), y: this.main.priceToCoordinate(anchor.price) };
@@ -1623,11 +1631,18 @@ export class ChartPane {
         if (pr != null) price = c.axis === "h" ? anchor.price : pr;
       }
     }
-    if ((mods.ctrlKey || mods.metaKey) && this.shown.length) {
-      const l = this.logicalOf(time);
-      const bar = this.shown[Math.max(0, Math.min(this.shown.length - 1, Math.round(l)))];
-      time = bar.time;
-      price = snapToOHLC(bar, price);
+    const magnet = mods.ctrlKey || mods.metaKey ? "strong" : this.app.settings.magnet;
+    if (magnet === "weak" || magnet === "strong") {
+      const i = Math.round(this.logicalOf(time));
+      const bar = this.shown[i]; // none past the last candle: nothing to snap to there
+      if (bar?.high != null) {
+        const snapped = snapToOHLC(bar, price);
+        const close = Math.abs(this.main.priceToCoordinate(snapped) - this.main.priceToCoordinate(price)) <= 24;
+        if (magnet === "strong" || close) {
+          time = bar.time;
+          price = snapped;
+        }
+      }
     }
     return { ...pt, time, price };
   }
@@ -1644,10 +1659,10 @@ export class ChartPane {
       y0 = at(e).clientY - r.top;
     if (y0 > this.chart.panes()[0].getHeight()) return;
     const d = this.drawings;
-    const near = touch ? 20 : 7; // a finger is less exact than a mouse
+    const near = touch ? 22 : 8; // a finger is less exact than a mouse
     const handle = d.selected ? d.handleAt(d.selected, x0, y0, near) : -1;
     const item = handle >= 0 ? d.selected : d.hitTest(x0, y0, near);
-    if (!item || (touch && item !== d.selected)) return; // tap it first
+    if (!item || item.locked || (touch && item !== d.selected)) return; // tap it first
     const start = () => this.drag(e, item, handle, x0, y0);
     if (!touch || handle >= 0) {
       e.stopPropagation(); // keeps the chart from panning while the drawing moves
@@ -1684,10 +1699,12 @@ export class ChartPane {
     d.update();
     const orig = item.points.map((p) => ({ ...p }));
     const ts = this.chart.timeScale();
+    // a point moves by as far as the pointer does, so it doesn't jump to under the finger
+    const grab = handle >= 0 ? { x: d.x(orig[handle].time) - x0, y: d.y(orig[handle].price) - y0 } : null;
     const move = (ev) => {
       if (touch) ev.preventDefault();
-      const x = at(ev).clientX - r.left,
-        y = at(ev).clientY - r.top;
+      const x = at(ev).clientX - r.left + (grab?.x || 0),
+        y = at(ev).clientY - r.top + (grab?.y || 0);
       if (handle >= 0) {
         const pt = this.pointAt({ point: { x, y }, logical: ts.coordinateToLogical(x) });
         const anchor = orig[handle === 0 ? 1 : 0];
@@ -1714,9 +1731,33 @@ export class ChartPane {
     for (const t of ends) window.addEventListener(t, up);
   }
 
+  toggleLock() {
+    const d = this.drawings;
+    if (!d.selected) return;
+    d.selected.locked = !d.selected.locked;
+    d.update();
+    this.saveDrawings();
+  }
+
+  duplicateDrawing() {
+    const d = this.drawings;
+    if (!d.selected) return;
+    const copy = { ...structuredClone(d.selected), id: newUid(), locked: false };
+    // a little below the original, so both can be seen
+    copy.points = copy.points.map((p) => ({ ...p, price: this.main.coordinateToPrice(this.main.priceToCoordinate(p.price) + 30) ?? p.price }));
+    d.items.push(copy);
+    d.selected = copy;
+    d.update();
+    this.saveDrawings();
+  }
+
   deleteSelectedDrawing() {
     const d = this.drawings;
     if (!d.selected) return false;
+    if (d.selected.locked) {
+      this.app.toast("Unlock this drawing first.");
+      return true;
+    }
     d.items = d.items.filter((x) => x !== d.selected);
     d.selected = null;
     d.update();
@@ -1725,7 +1766,7 @@ export class ChartPane {
   }
 
   clearDrawings() {
-    this.drawings.items = [];
+    this.drawings.items = this.drawings.items.filter((x) => x.locked);
     this.drawings.selected = null;
     this.drawings.temp = null;
     this.drawings.update();
@@ -1733,6 +1774,7 @@ export class ChartPane {
   }
 
   setInteractive(on) {
+    setAim(this, on ? "cursor" : this.app.tool);
     this.chart.applyOptions({ handleScroll: on, handleScale: on });
     if (on && this.drawings.temp) {
       this.drawings.temp = null;

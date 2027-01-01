@@ -558,7 +558,8 @@ class App {
         (t, i) =>
           `${i === 1 ? "<hr>" : ""}<button data-tool="${t.id}" title="${t.label}"><svg viewBox="0 0 24 24">${t.icon}</svg></button>`,
       ).join("") +
-      '<hr><button data-act="undo" title="Undo drawing change (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>' +
+      '<hr><button data-act="magnet" class="magnet"><svg viewBox="0 0 24 24"><path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4zM6 8h4M14 8h4"/></svg><i></i></button>' +
+      '<button data-act="undo" title="Undo drawing change (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>' +
       '<button data-act="redo" title="Redo drawing change (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>' +
       '<hr><button data-act="alert" title="Alert when price crosses the selected line"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 20h4"/></svg></button>' +
       '<button data-act="delete" title="Delete selected drawing (Delete key)"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>' +
@@ -572,6 +573,7 @@ class App {
         this.setTool(this.tool === b.dataset.tool ? "cursor" : b.dataset.tool);
       if (b.dataset.act === "star") this.floatbar.toggle();
       if (b.dataset.act === "undo") this.undoDrawing();
+      if (b.dataset.act === "magnet") this.cycleMagnet();
       if (b.dataset.act === "backup") this.openDrawingBackup();
       if (b.dataset.act === "redo") this.undoDrawing(true);
       if (b.dataset.act === "alert") this.alertOnSelectedDrawing();
@@ -583,7 +585,25 @@ class App {
       )
         this.active.clearDrawings();
     };
+    this.syncMagnet();
     this.setTool("cursor");
+  }
+
+  // Snap new points to candle prices: off, weak (only when close), strong (always).
+  cycleMagnet() {
+    const next = { off: "weak", weak: "strong", strong: "off" }[this.settings.magnet || "off"];
+    this.settings.magnet = next;
+    this.persist();
+    this.syncMagnet();
+    this.toast({ off: "Magnet off", weak: "Weak magnet: snaps when close to a candle price", strong: "Strong magnet: always snaps to candle prices" }[next]);
+  }
+  syncMagnet() {
+    const b = document.querySelector("#drawbar .magnet");
+    if (!b) return;
+    const mode = this.settings.magnet || "off";
+    b.classList.toggle("active", mode !== "off");
+    b.querySelector("i").textContent = mode === "strong" ? "2" : mode === "weak" ? "1" : "";
+    b.title = `Magnet: ${mode} (tap to change)`;
   }
 
   setTool(tool) {

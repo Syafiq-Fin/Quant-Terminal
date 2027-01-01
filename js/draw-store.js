@@ -1,7 +1,7 @@
 // Drawings have their own storage key, are written at once, and only what a window actually
 // changed is applied to what is saved. So an older window can't wipe newer drawings.
 const KEY = "qt-drawings";
-const FIELDS = ["id", "type", "points", "text", "color", "rr", "math"];
+const FIELDS = ["id", "type", "points", "text", "color", "rr", "math", "locked"];
 const clean = (d) => Object.fromEntries(FIELDS.filter((k) => d[k] !== undefined).map((k) => [k, d[k]]));
 const copy = (v) => JSON.parse(JSON.stringify(v));
 

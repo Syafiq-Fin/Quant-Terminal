@@ -3011,3 +3011,12 @@ h4:has(+ .row-flex #tImpBars),
   display: none !important;
 }
 .backup-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.drawbar .magnet { position: relative; }
+.drawbar .magnet i { position: absolute; right: 3px; bottom: 1px; font: 700 10px/1 sans-serif; }
+.draw-hint, .draw-sel { position: absolute; left: 50%; transform: translateX(-50%); z-index: 6; white-space: nowrap; }
+.draw-hint { top: 8px; padding: 5px 10px; border-radius: 99px; background: var(--panel); border: 1px solid var(--border); color: var(--muted); font-size: 12px; pointer-events: none; }
+.draw-sel { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: var(--panel); border: 1px solid var(--border); }
+.draw-sel button { height: 30px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--text); cursor: pointer; }
+.draw-sel button:hover { background: var(--active); }
+.draw-sel button:disabled { opacity: .4; }
+.draw-hint.hidden, .draw-sel.hidden { display: none; }
