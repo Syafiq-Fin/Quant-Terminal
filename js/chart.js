@@ -14,7 +14,8 @@ import {
   finishedBars,
 } from "../lib/series.js";
 import { logicalIn } from "../lib/draw-math.js";
-import { setAim, aimTouch, pressDrag, buildPaneExtras, syncSelBar } from "./placing.js";
+import { setAim, aimTouch, pressDrag, buildPaneExtras, watchDoubleTap } from "./placing.js";
+import { syncToolbar, openSettings, defaultsFor } from "./draw-menu.js";
 import { DrawingLayer, TOOL_BY_ID, constrain45, snapToOHLC } from "./drawings.js";
 import { VolumeProfile, SessionVolumeProfile, RangeVolumeProfile } from "./volume-profile.js";
 import { withFutures } from "../lib/futures.js";
@@ -400,6 +401,8 @@ export class ChartPane {
       });
     });
     this.chartEl.addEventListener("mousemove", (e) => (this.mods = e), true);
+    // double-click or double-tap a drawing: its settings
+    this.chartEl.addEventListener("dblclick", (e) => this.openDrawingAt(e.clientX, e.clientY, 7));
     this.chartEl.addEventListener("mousedown", (e) => (this.app.tool === "cursor" ? this.startDrag(e) : pressDrag(this, e)), true);
     // Fingers. The chart library swallows taps, so with a drawing tool it must not see them; then
     // the browser sends the ordinary click the tools read. A selected drawing can be dragged.
@@ -407,7 +410,10 @@ export class ChartPane {
       app.setActive(this);
       if (app.tool !== "cursor") {
         if (!aimTouch(this, e)) e.stopPropagation();
-      } else if (e.touches.length === 1) this.startDrag(e);
+      } else if (e.touches.length === 1) {
+        watchDoubleTap(this, e);
+        this.startDrag(e);
+      }
     }, { capture: true, passive: false });
     this.drawings = new DrawingLayer(this);
     this.makeMainSeries();
@@ -613,7 +619,7 @@ export class ChartPane {
     this.app.saveDrawings(this.drawSymbol, this.drawings.items, this.drawBase);
   }
   syncSel() {
-    syncSelBar(this);
+    syncToolbar(this);
   }
   get drawReady() {
     return this.drawSymbol === this.dataSymbol;
@@ -1585,7 +1591,7 @@ export class ChartPane {
     const pt = this.adjustPoint(this.pointAt(p), d.temp?.points.at(-2), p.mods);
     if (!def || !pt) return;
     if (!d.temp) {
-      d.temp = { id: newUid(), type: tool, points: [pt], math: this.app.settings.drawMath === "chart" ? "chart" : this.chartMath };
+      d.temp = { id: newUid(), type: tool, points: [pt], math: this.app.settings.drawMath === "chart" ? "chart" : this.chartMath, ...defaultsFor(this.app, tool) };
       if (def.points > 1) d.temp.points.push({ ...pt });
     } else {
       d.temp.points[d.temp.points.length - 1] = pt;
@@ -1748,6 +1754,30 @@ export class ChartPane {
     d.items.push(copy);
     d.selected = copy;
     d.update();
+    this.saveDrawings();
+  }
+
+  openDrawingAt(clientX, clientY, near) {
+    if (this.app.tool !== "cursor" || !this.drawReady) return;
+    const r = this.chartEl.getBoundingClientRect();
+    const x = clientX - r.left,
+      y = clientY - r.top;
+    if (x > this.chart.timeScale().width() || y > this.chart.panes()[0].getHeight()) return;
+    const hit = this.drawings.hitTest(x, y, near);
+    if (!hit) return;
+    this.drawings.selected = hit;
+    this.drawings.update();
+    openSettings(this);
+  }
+
+  bringToFront() {
+    const d = this.drawings;
+    if (!d.selected) return;
+    // saved as a new entry at the end of the list, which is drawn last
+    const id = d.selected.id;
+    const item = { ...d.selected, id: newUid() };
+    d.items = [...d.items.filter((x) => x.id !== id), item];
+    d.selected = item;
     this.saveDrawings();
   }
 

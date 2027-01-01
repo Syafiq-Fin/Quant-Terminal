@@ -624,6 +624,8 @@ class App {
 
   // ---------- modals ----------
   modal(title, bodyHtml, { foot = "", wide = false } = {}) {
+    this.onModalClose?.(); // a screen opened over another one closes it properly
+    this.onModalClose = null;
     const card = $("#modalCard");
     card.style.width = wide ? "min(780px, 96vw)" : "";
     card.innerHTML = `<div class="modal-head"><span>${esc(title)}</span><button data-close title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="modal-body">${bodyHtml}</div>${foot ? `<div class="modal-foot">${foot}</div>` : ""}`;
@@ -635,6 +637,8 @@ class App {
     return card;
   }
   closeModal() {
+    this.onModalClose?.();
+    this.onModalClose = null;
     $("#modal").classList.add("hidden");
     $("#modalCard").innerHTML = "";
   }
@@ -1259,7 +1263,7 @@ class App {
     const [a, b] = d.points;
     // the maths the line is showing right now, so the alert matches what's on screen
     const math = mathFor(d, this.active.chartMath);
-    const line = (extend, label) => ({ kind: "line", label, line: { t1: a.time, p1: a.price, t2: b.time, p2: b.price, extend, math } });
+    const line = (usual, label, extend = d.extend || usual) => ({ kind: "line", label, line: { t1: a.time, p1: a.price, t2: b.time, p2: b.price, extend, math } });
     switch (d.type) {
       case "hline": return { kind: "value", v: Number(a.price.toPrecision(8)) };
       case "hray": return { kind: "line", label: "Horizontal ray", line: { t1: a.time, p1: a.price, t2: a.time + 1, p2: a.price, extend: "right", math } };

@@ -3013,10 +3013,60 @@ h4:has(+ .row-flex #tImpBars),
 .backup-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .drawbar .magnet { position: relative; }
 .drawbar .magnet i { position: absolute; right: 3px; bottom: 1px; font: 700 10px/1 sans-serif; }
-.draw-hint, .draw-sel { position: absolute; left: 50%; transform: translateX(-50%); z-index: 6; white-space: nowrap; }
-.draw-hint { top: 8px; padding: 5px 10px; border-radius: 99px; background: var(--panel); border: 1px solid var(--border); color: var(--muted); font-size: 12px; pointer-events: none; }
-.draw-sel { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: var(--panel); border: 1px solid var(--border); }
-.draw-sel button { height: 30px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--text); cursor: pointer; }
-.draw-sel button:hover { background: var(--active); }
-.draw-sel button:disabled { opacity: .4; }
-.draw-hint.hidden, .draw-sel.hidden { display: none; }
+.draw-hint { position: absolute; left: 50%; transform: translateX(-50%); z-index: 6; white-space: nowrap; top: 8px; padding: 5px 10px; border-radius: 99px; background: var(--panel); border: 1px solid var(--border); color: var(--muted); font-size: 12px; pointer-events: none; }
+.draw-hint.hidden, .draw-bar.hidden { display: none; }
+
+/* floating toolbar for the selected drawing */
+.draw-bar { position: absolute; z-index: 7; display: flex; align-items: center; gap: 1px; max-width: 100%; overflow-x: auto; padding: 4px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
+.draw-bar > * { flex: 0 0 auto; }
+.draw-bar .grip { display: grid; place-items: center; width: 22px; height: 38px; cursor: move; touch-action: none; color: var(--muted); }
+.draw-bar button { position: relative; display: grid; place-items: center; width: 36px; height: 38px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text); cursor: pointer; }
+.draw-bar button:hover { background: var(--active); }
+.draw-bar button:disabled { opacity: .35; }
+.draw-bar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.draw-bar b { position: absolute; left: 8px; right: 8px; bottom: 3px; height: 4px; border-radius: 2px; border: 1px solid var(--border); }
+.draw-bar em { font-style: normal; font-size: 13px; }
+.draw-bar i, .draw-pop i { display: block; width: 22px; border-top: 2px solid currentColor; }
+.draw-bar i.dashed, .draw-pop i.dashed { border-top-style: dashed; }
+.draw-bar i.dotted, .draw-pop i.dotted { border-top-style: dotted; }
+
+.draw-pop { position: fixed; z-index: 60; padding: 8px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); box-shadow: 0 10px 30px rgba(0, 0, 0, .45); color: var(--text); font-size: 13px; max-width: calc(100vw - 12px); }
+.draw-swatches { display: grid; grid-template-columns: repeat(7, 30px); gap: 6px; }
+.draw-swatches button { width: 30px; height: 30px; border-radius: 6px; border: 1px solid var(--muted); cursor: pointer; padding: 0; }
+.draw-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.draw-row input[type="range"] { flex: 1; min-width: 0; }
+.draw-row output { width: 38px; text-align: right; }
+.draw-item { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 150px; height: 36px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--text); cursor: pointer; text-align: left; }
+.draw-item:hover, .draw-item.on { background: var(--active); }
+
+/* drawing settings screen */
+.modal-card.draw-settings { width: min(460px, 94vw); height: min(620px, 82vh); max-height: 82vh; }
+.draw-settings .modal-head { justify-content: flex-start; gap: 8px; font-size: 19px; }
+.draw-settings .modal-head [data-close] { margin-left: auto; }
+.draw-settings .modal-head .rename svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.draw-settings .modal-body { flex: 1; }
+.draw-settings .modal-foot .more { margin-right: auto; }
+.draw-settings .modal-foot button { min-width: 72px; height: 40px; }
+.draw-settings .modal-foot .ok { background: var(--text); color: var(--bg); }
+.draw-tabs { display: flex; gap: 4px; justify-content: space-between; border-bottom: 2px solid var(--border); margin-bottom: 14px; }
+.draw-tabs button { padding: 4px 2px 9px; margin-bottom: -2px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; }
+.draw-tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--text); }
+.draw-field { display: flex; align-items: center; gap: 10px; min-height: 40px; margin-bottom: 10px; }
+.draw-field > span, .draw-field > label { flex: 0 0 112px; }
+.draw-field > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+.draw-settings select, .draw-settings input[type="number"], .draw-settings textarea { height: 40px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--input); color: var(--text); font-size: 16px; }
+.draw-settings input[type="number"] { width: 110px; flex: 1; min-width: 0; }
+.draw-field.vis input[type="number"] { max-width: 90px; }
+.draw-settings textarea { width: 100%; height: 110px; padding: 10px; margin-bottom: 14px; resize: vertical; }
+.draw-check { display: flex; align-items: center; gap: 9px; }
+.draw-check input { width: 20px; height: 20px; }
+.draw-color, .draw-toggle { width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--border); background: var(--input); color: var(--text); cursor: pointer; font-size: 17px; }
+.draw-color b { display: block; width: 28px; height: 28px; margin: auto; border-radius: 5px; border: 1px solid var(--border); }
+.draw-toggle.on { background: var(--accent); color: #fff; }
+.draw-textbar { display: flex; gap: 8px; margin-bottom: 10px; }
+.draw-textbar select { flex: 1; }
+.draw-date { margin: -6px 0 12px 122px; font-size: 12px; color: var(--muted); }
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+  .modal:has(.draw-settings) { padding: 0; }
+  .modal-card.draw-settings { width: 100vw; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+}

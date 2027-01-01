@@ -1,6 +1,7 @@
 // Placing and handling drawings: the aiming crosshair on touch screens, press-and-drag with a
-// mouse, and the small bar for the selected drawing.
+// mouse.
 import { TOOL_BY_ID } from "./drawings.js";
+import { buildToolbar } from "./draw-menu.js";
 
 const coarse = () => matchMedia("(pointer: coarse)").matches;
 const clamp = (v, max) => Math.max(0, Math.min(v, max));
@@ -94,31 +95,29 @@ export function pressDrag(pane, e) {
   window.addEventListener("mouseup", up);
 }
 
-// ---------- the bar for the selected drawing ----------
+// The chart library keeps taps to itself, so a double tap is spotted here.
+export function watchDoubleTap(pane, e) {
+  const t = e.touches[0],
+    start = { x: t.clientX, y: t.clientY, at: Date.now() };
+  const end = (ev) => {
+    window.removeEventListener("touchend", end);
+    const up = ev.changedTouches[0];
+    if (Date.now() - start.at > 250 || Math.hypot(up.clientX - start.x, up.clientY - start.y) > 10) return void (pane.lastTap = null);
+    const last = pane.lastTap;
+    pane.lastTap = start;
+    if (!last || start.at - last.at > 400 || Math.hypot(start.x - last.x, start.y - last.y) > 30) return;
+    pane.lastTap = null;
+    ev.preventDefault(); // so the tap doesn't also press something on the screen that opens
+    pane.openDrawingAt(start.x, start.y, 20);
+  };
+  window.addEventListener("touchend", end, { passive: false });
+}
+
+// ---------- extra elements on each chart ----------
 export function buildPaneExtras(pane, el) {
   pane.hint = document.createElement("div");
   pane.hint.className = "draw-hint hidden";
   pane.hint.textContent = "Drag to aim · tap to place";
-  pane.selBar = document.createElement("div");
-  pane.selBar.className = "draw-sel hidden";
-  pane.selBar.innerHTML =
-    '<button type="button" data-sel="lock"></button><button type="button" data-sel="copy">Duplicate</button><button type="button" data-sel="delete">Delete</button>';
-  pane.selBar.onclick = (e) => {
-    const what = e.target.closest("[data-sel]")?.dataset.sel;
-    if (what === "lock") pane.toggleLock();
-    if (what === "copy") pane.duplicateDrawing();
-    if (what === "delete") pane.deleteSelectedDrawing();
-  };
-  el.append(pane.hint, pane.selBar);
-}
-
-export function syncSelBar(pane) {
-  if (!pane.selBar) return;
-  const d = pane.drawings.selected;
-  const show = !!d && pane.app.tool === "cursor" && pane.drawReady;
-  pane.selBar.classList.toggle("hidden", !show);
-  if (!show) return;
-  pane.selBar.style.top = `${plot(pane).h - 46}px`;
-  pane.selBar.querySelector('[data-sel="lock"]').textContent = d.locked ? "🔒 Unlock" : "Lock";
-  pane.selBar.querySelector('[data-sel="delete"]').disabled = !!d.locked;
+  el.append(pane.hint);
+  buildToolbar(pane, el);
 }

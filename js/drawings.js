@@ -1,6 +1,7 @@
 // Drawing tools, rendered as a Lightweight Charts series primitive. Points are stored as
 // { time (UTC seconds), price } so drawings stay put when you change timeframe.
 
+import { styleOf, dashOf, visibleOn } from "../lib/draw-style.js";
 import { toV, fromV, priceAt, fibPrice, mathFor, perCandle } from "../lib/draw-math.js";
 
 export const TOOLS = [
@@ -176,8 +177,8 @@ export class DrawingLayer {
       if (extend !== "none" && run) {
         const ux = ((q.x - p.x) / run) * 1e5,
           uy = ((q.y - p.y) / run) * 1e5;
-        if (extend === "both") p = { x: p.x - ux, y: p.y - uy };
-        q = { x: q.x + ux, y: q.y + uy };
+        if (extend !== "right") p = { x: p.x - ux, y: p.y - uy };
+        if (extend !== "left") q = { x: q.x + ux, y: q.y + uy };
       }
       return [[p, q]];
     }
@@ -185,8 +186,8 @@ export class DrawingLayer {
       i2 = this.pane.logicalOf(b.time);
     let x0 = a.x,
       x1 = b.x;
-    if (extend !== "none") x1 = dx > 0 ? Math.max(b.x, width) : Math.min(b.x, 0);
-    if (extend === "both") x0 = dx > 0 ? Math.min(a.x, 0) : Math.max(a.x, width);
+    if (extend === "right" || extend === "both") x1 = dx > 0 ? Math.max(b.x, width) : Math.min(b.x, 0);
+    if (extend === "left" || extend === "both") x0 = dx > 0 ? Math.min(a.x, 0) : Math.max(a.x, width);
     const steps = Math.min(600, Math.max(1, Math.ceil(Math.abs(x1 - x0) / 4)));
     const paths = [[]];
     for (let k = 0; k <= steps; k++) {
@@ -220,6 +221,7 @@ export class DrawingLayer {
     ctx.save();
     ctx.font = "11px -apple-system, Segoe UI, Roboto, sans-serif";
     for (const d of [...this.items, ...(this.temp ? [this.temp] : [])]) {
+      if (d !== this.temp && !visibleOn(d, this.pane.cfg.tf)) continue;
       try {
         this.drawOne(ctx, size, d, d === this.selected || d === this.temp);
       } catch {
@@ -269,11 +271,12 @@ export class DrawingLayer {
       ...p,
     }));
     if (pts.some((p) => p.x == null || p.y == null)) return;
-    const color = d.color || COLORS.line;
+    const s = styleOf(d);
+    const color = s.color;
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
-    ctx.lineWidth = active ? 2 : 1.5;
-    ctx.setLineDash([]);
+    ctx.lineWidth = s.width + (active ? 0.5 : 0);
+    ctx.setLineDash(dashOf(s.dash, s.width));
     const [a, b, c] = pts;
     const line = (x1, y1, x2, y2) => {
       ctx.beginPath();
@@ -323,53 +326,74 @@ export class DrawingLayer {
       }
     };
 
+    // a rectangle or Fib's left and right edges, after extending
+    const span = () => {
+      let x1 = Math.min(a.x, b.x),
+        x2 = Math.max(a.x, b.x);
+      if (s.extend === "left" || s.extend === "both") x1 = Math.min(x1, 0);
+      if (s.extend === "right" || s.extend === "both") x2 = Math.max(x2, size.width);
+      return [x1, x2];
+    };
+    const midStyle = () => {
+      ctx.strokeStyle = s.midColor;
+      ctx.lineWidth = 1;
+      ctx.setLineDash(dashOf(s.midDash, 1));
+    };
+
     switch (d.type) {
       case "trend":
-        stroke(this.linePaths(d, a, b, size.width));
-        break;
       case "ray":
-        stroke(this.linePaths(d, a, b, size.width, "right"));
-        break;
       case "extended":
-        stroke(this.linePaths(d, a, b, size.width, "both"));
+        stroke(this.linePaths(d, a, b, size.width, s.extend));
         break;
       case "hline":
-        line(0, a.y, size.width, a.y);
-        label(price(a.price), size.width - 4, a.y - 10, "right");
-        break;
       case "hray":
-        line(a.x, a.y, size.width, a.y);
+        line(d.type === "hline" ? 0 : a.x, a.y, size.width, a.y);
         label(price(a.price), size.width - 4, a.y - 10, "right");
         break;
       case "vline":
         line(a.x, 0, a.x, size.height);
         break;
       case "channel": {
-        const base = this.linePaths(d, a, b, size.width);
-        stroke(base);
-        if (c) {
-          const side = this.linePaths(d, a, b, size.width, "none", this.channelShift(d, a, b, c));
-          stroke(side);
-          ctx.globalAlpha = 0.08;
+        const base = this.linePaths(d, a, b, size.width, s.extend);
+        const shift = c ? this.channelShift(d, a, b, c) : 0;
+        const side = c ? this.linePaths(d, a, b, size.width, s.extend, shift) : [];
+        if (c && s.fill) {
+          ctx.fillStyle = s.fillColor;
           ctx.beginPath();
           [...base.flat(), ...side.flat().reverse()].forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
           ctx.closePath();
           ctx.fill();
-          ctx.globalAlpha = 1;
+          ctx.fillStyle = color;
+        }
+        stroke(base);
+        stroke(side);
+        if (c && s.mid) {
+          midStyle();
+          stroke(this.linePaths(d, a, b, size.width, s.extend, shift / 2));
         }
         break;
       }
       case "rect": {
-        ctx.globalAlpha = 0.12;
-        ctx.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
-        ctx.globalAlpha = 1;
-        ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+        const [x1, x2] = span(),
+          top = Math.min(a.y, b.y),
+          h = Math.abs(b.y - a.y);
+        if (s.fill) {
+          ctx.fillStyle = s.fillColor;
+          ctx.fillRect(x1, top, x2 - x1, h);
+          ctx.fillStyle = color;
+        }
+        ctx.strokeRect(x1, top, x2 - x1, h);
+        if (s.mid) {
+          // halfway in price, which on a log chart isn't halfway up the box
+          const y = this.y((a.price + b.price) / 2);
+          midStyle();
+          if (y != null) line(x1, y, x2, y);
+        }
         break;
       }
       case "fib": {
-        const x1 = Math.min(a.x, b.x),
-          x2 = Math.max(a.x, b.x);
-        ctx.strokeStyle = d.color || COLORS.fib;
+        const [x1, x2] = span();
         for (const lv of FIB_LEVELS) {
           const p = fibPrice(a.price, b.price, lv, mathFor(d, this.pane.chartMath));
           const y = this.y(p);
@@ -377,15 +401,14 @@ export class DrawingLayer {
           ctx.globalAlpha = lv === 0.5 || lv === 0.618 ? 1 : 0.7;
           line(x1, y, x2, y);
           ctx.globalAlpha = 1;
-          ctx.fillStyle = d.color || COLORS.fib;
-          label(`${lv} (${price(p)})`, x1 + 2, y - 8);
+          label(`${lv} (${price(p)})`, Math.max(x1, 0) + 2, y - 8);
         }
         ctx.setLineDash([3, 3]);
         stroke(this.linePaths(d, a, b, size.width));
-        ctx.setLineDash([]);
         break;
       }
       case "measure": {
+        ctx.setLineDash([]);
         const up = b.price >= a.price;
         ctx.fillStyle = (up ? COLORS.up : COLORS.down) + "0.15)";
         ctx.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
@@ -409,6 +432,7 @@ export class DrawingLayer {
       }
       case "long":
       case "short": {
+        ctx.setLineDash([]);
         // first point = entry, second point sets the stop (its price) and the width (its time); target = 2R
         const dir = d.type === "long" ? 1 : -1;
         const risk = Math.abs(a.price - b.price) || a.price * 0.01;
@@ -448,13 +472,22 @@ export class DrawingLayer {
         break;
       }
       case "text": {
-        ctx.font = "13px -apple-system, Segoe UI, Roboto, sans-serif";
-        label(d.text || "Note", a.x, a.y, "left", d.color || COLORS.line);
+        const lines = String(d.text || "Note").split("\n");
+        ctx.font = this.font(s);
+        const w = Math.max(...lines.map((t) => ctx.measureText(t).width)) + 10,
+          h = lines.length * (s.textSize + 4) + 4;
+        ctx.fillRect(a.x, a.y - h / 2, w, h);
+        ctx.fillStyle = s.textColor;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        lines.forEach((t, i) => ctx.fillText(t, a.x + 5, a.y - h / 2 + 2 + (i + 0.5) * (s.textSize + 4)));
         break;
       }
       default:
         break;
     }
+    if (d.text && d.type !== "text") this.drawText(ctx, size, d, s, pts);
+    ctx.setLineDash([]);
     if (active && !d.locked) {
       const radius = matchMedia("(pointer: coarse)").matches ? 7 : 4;
       ctx.fillStyle = "#fff";
@@ -467,6 +500,45 @@ export class DrawingLayer {
         ctx.stroke();
       }
     }
+  }
+
+  font(s) {
+    return `${s.italic ? "italic " : ""}${s.bold ? "700 " : ""}${s.textSize}px -apple-system, Segoe UI, Roboto, sans-serif`;
+  }
+
+  // The label typed on a line or box, placed by its top/inside/bottom and left/center/right setting.
+  drawText(ctx, size, d, s, pts) {
+    const [a, b = a] = pts;
+    const [l, r] = a.x <= b.x ? [a, b] : [b, a];
+    let x = s.alignH === "left" ? l.x : s.alignH === "right" ? r.x : (l.x + r.x) / 2;
+    // on a line the words sit on the line itself, on a box at its edges
+    let y = s.alignH === "left" ? l.y : s.alignH === "right" ? r.y : (l.y + r.y) / 2;
+    let top = y,
+      bottom = y;
+    if (d.type === "rect" || d.type === "fib") {
+      top = Math.min(a.y, b.y);
+      bottom = Math.max(a.y, b.y);
+      y = (top + bottom) / 2;
+      // an extended box has its edges at the sides of the chart
+      if (s.alignH === "left" && (s.extend === "left" || s.extend === "both")) x = 4;
+      if (s.alignH === "right" && (s.extend === "right" || s.extend === "both")) x = size.width - 4;
+    } else if (d.type === "hline" || d.type === "hray") {
+      const from = d.type === "hline" ? 0 : a.x;
+      x = s.alignH === "left" ? from + 4 : s.alignH === "right" ? size.width - 70 : (from + size.width) / 2;
+    } else if (d.type === "vline") {
+      x = a.x;
+      top = bottom = y = s.alignV === "top" ? 60 : s.alignV === "bottom" ? size.height - 30 : size.height / 2;
+    }
+    const lines = String(d.text).split("\n"),
+      step = s.textSize + 4;
+    let at = y - ((lines.length - 1) * step) / 2;
+    if (s.alignV === "top") at = top - 4 - (lines.length - 0.5) * step;
+    if (s.alignV === "bottom") at = bottom + 4 + step / 2;
+    ctx.font = this.font(s);
+    ctx.fillStyle = s.textColor;
+    ctx.textAlign = s.alignH;
+    ctx.textBaseline = "middle";
+    lines.forEach((t, i) => ctx.fillText(t, x, at + i * step));
   }
 
   // Index of the drawing's point under (x, y), or -1, for resizing by its handles.
@@ -490,6 +562,8 @@ export class DrawingLayer {
       return Math.hypot(x - (p.x + t * dx), y - (p.y + t * dy));
     };
     for (const d of this.items) {
+      if (!visibleOn(d, this.pane.cfg.tf)) continue;
+      const s = styleOf(d);
       const pts = d.points.map((p) => ({
         x: this.x(p.time),
         y: this.y(p.price),
@@ -507,9 +581,11 @@ export class DrawingLayer {
             ? 0
             : Infinity;
       else if (["rect", "fib", "measure", "long", "short"].includes(d.type)) {
+        const left = s.extend === "left" || s.extend === "both",
+          right = s.extend === "right" || s.extend === "both";
         const inside =
-          x >= Math.min(a.x, b.x) - 4 &&
-          x <= Math.max(a.x, b.x, a.x + 40) + 4 &&
+          (left || x >= Math.min(a.x, b.x) - 4) &&
+          (right || x <= Math.max(a.x, b.x, a.x + 40) + 4) &&
           y >= Math.min(a.y, b.y) - 40 &&
           y <= Math.max(a.y, b.y) + 40;
         dist = inside ? 3 : Infinity;
@@ -517,8 +593,8 @@ export class DrawingLayer {
         const w = this.pane.chart.timeScale().width();
         const full = d.points.map((p, i) => ({ ...p, ...pts[i] }));
         const [fa, fb, fc] = full;
-        let paths = this.linePaths(d, fa, fb, w, d.type === "ray" ? "right" : d.type === "extended" ? "both" : "none");
-        if (d.type === "channel" && fc) paths = [...paths, ...this.linePaths(d, fa, fb, w, "none", this.channelShift(d, fa, fb, fc))];
+        let paths = this.linePaths(d, fa, fb, w, s.extend);
+        if (d.type === "channel" && fc) paths = [...paths, ...this.linePaths(d, fa, fb, w, s.extend, this.channelShift(d, fa, fb, fc))];
         for (const path of paths)
           for (let i = 1; i < path.length; i++) dist = Math.min(dist, segDist(path[i - 1], path[i]));
       }
