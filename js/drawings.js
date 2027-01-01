@@ -1,6 +1,8 @@
 // Drawing tools, rendered as a Lightweight Charts series primitive. Points are stored as
 // { time (UTC seconds), price } so drawings stay put when you change timeframe.
 
+import { toV, fromV, priceAt, fibPrice, mathFor, perCandle } from "../lib/draw-math.js";
+
 export const TOOLS = [
   { id: "cursor", label: "Cursor", icon: '<path d="M5 3l14 7-6 2-2 6z"/>' },
   {
@@ -155,6 +157,57 @@ export class DrawingLayer {
     return this.series?.priceToCoordinate(p) ?? null;
   }
 
+  // The pixel paths of the line through drawing points a and b. `extend`: "none", "right" (past b)
+  // or "both". When the line's maths is the chart's scale it is straight on screen; otherwise it
+  // is worked out price by price and curves. `shift` (in v units) makes a channel's second side.
+  linePaths(d, a, b, width, extend = "none", shift = 0) {
+    const math = mathFor(d, this.pane.chartMath);
+    const dx = b.x - a.x;
+    if (math === this.pane.chartMath || Math.abs(dx) < 0.5) {
+      const move = (q) => {
+        if (!shift) return q;
+        const y = this.y(fromV(toV(q.price, math) + shift, math));
+        return y == null ? q : { x: q.x, y };
+      };
+      let p = move(a),
+        q = move(b);
+      const run = Math.hypot(q.x - p.x, q.y - p.y);
+      if (extend !== "none" && run) {
+        const ux = ((q.x - p.x) / run) * 1e5,
+          uy = ((q.y - p.y) / run) * 1e5;
+        if (extend === "both") p = { x: p.x - ux, y: p.y - uy };
+        q = { x: q.x + ux, y: q.y + uy };
+      }
+      return [[p, q]];
+    }
+    const i1 = this.pane.logicalOf(a.time),
+      i2 = this.pane.logicalOf(b.time);
+    let x0 = a.x,
+      x1 = b.x;
+    if (extend !== "none") x1 = dx > 0 ? Math.max(b.x, width) : Math.min(b.x, 0);
+    if (extend === "both") x0 = dx > 0 ? Math.min(a.x, 0) : Math.max(a.x, width);
+    const steps = Math.min(600, Math.max(1, Math.ceil(Math.abs(x1 - x0) / 4)));
+    const paths = [[]];
+    for (let k = 0; k <= steps; k++) {
+      const x = x0 + ((x1 - x0) * k) / steps;
+      let price = priceAt(i1, a.price, i2, b.price, i1 + ((x - a.x) / dx) * (i2 - i1), math);
+      if (shift) price = fromV(toV(price, math) + shift, math);
+      // arithmetic lines can reach zero or below, which a log chart can't show
+      const y = price > 0 || this.pane.chartMath !== "log" ? this.y(price) : null;
+      if (y == null) paths.push([]);
+      else paths.at(-1).push({ x, y });
+    }
+    return paths.filter((p) => p.length > 1);
+  }
+
+  // How far a channel's third point sits from its first side, in the line's own maths.
+  channelShift(d, a, b, c) {
+    const math = mathFor(d, this.pane.chartMath);
+    const at = priceAt(this.pane.logicalOf(a.time), a.price, this.pane.logicalOf(b.time), b.price, this.pane.logicalOf(c.time), math);
+    const shift = toV(c.price, math) - toV(at, math);
+    return Number.isFinite(shift) ? shift : 0;
+  }
+
   setItems(items) {
     this.items = items || [];
     this.selected = null;
@@ -228,21 +281,24 @@ export class DrawingLayer {
       return [e1, e2];
     };
     const price = (v) => this.pane.formatPrice(v);
+    const stroke = (paths) => {
+      for (const path of paths) {
+        ctx.beginPath();
+        path.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
+        ctx.stroke();
+      }
+    };
 
     switch (d.type) {
       case "trend":
-        line(a.x, a.y, b.x, b.y);
+        stroke(this.linePaths(d, a, b, size.width));
         break;
-      case "ray": {
-        const [p, q] = extend(a, b, false);
-        line(p.x, p.y, q.x, q.y);
+      case "ray":
+        stroke(this.linePaths(d, a, b, size.width, "right"));
         break;
-      }
-      case "extended": {
-        const [p, q] = extend(a, b, true);
-        line(p.x, p.y, q.x, q.y);
+      case "extended":
+        stroke(this.linePaths(d, a, b, size.width, "both"));
         break;
-      }
       case "hline":
         line(0, a.y, size.width, a.y);
         label(price(a.price), size.width - 4, a.y - 10, "right");
@@ -255,17 +311,14 @@ export class DrawingLayer {
         line(a.x, 0, a.x, size.height);
         break;
       case "channel": {
-        line(a.x, a.y, b.x, b.y);
+        const base = this.linePaths(d, a, b, size.width);
+        stroke(base);
         if (c) {
-          const off =
-            c.y - (a.y + ((b.y - a.y) * (c.x - a.x)) / (b.x - a.x || 1));
-          line(a.x, a.y + off, b.x, b.y + off);
+          const side = this.linePaths(d, a, b, size.width, "none", this.channelShift(d, a, b, c));
+          stroke(side);
           ctx.globalAlpha = 0.08;
           ctx.beginPath();
-          ctx.moveTo(a.x, a.y);
-          ctx.lineTo(b.x, b.y);
-          ctx.lineTo(b.x, b.y + off);
-          ctx.lineTo(a.x, a.y + off);
+          [...base.flat(), ...side.flat().reverse()].forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
           ctx.closePath();
           ctx.fill();
           ctx.globalAlpha = 1;
@@ -284,7 +337,7 @@ export class DrawingLayer {
           x2 = Math.max(a.x, b.x);
         ctx.strokeStyle = d.color || COLORS.fib;
         for (const lv of FIB_LEVELS) {
-          const p = b.price + (a.price - b.price) * lv;
+          const p = fibPrice(a.price, b.price, lv, mathFor(d, this.pane.chartMath));
           const y = this.y(p);
           if (y == null) continue;
           ctx.globalAlpha = lv === 0.5 || lv === 0.618 ? 1 : 0.7;
@@ -294,7 +347,7 @@ export class DrawingLayer {
           label(`${lv} (${price(p)})`, x1 + 2, y - 8);
         }
         ctx.setLineDash([3, 3]);
-        line(a.x, a.y, b.x, b.y);
+        stroke(this.linePaths(d, a, b, size.width));
         ctx.setLineDash([]);
         break;
       }
@@ -308,10 +361,11 @@ export class DrawingLayer {
           this.pane.logicalOf(b.time) - this.pane.logicalOf(a.time),
         );
         const diff = b.price - a.price,
-          pct = (diff / a.price) * 100;
+          pct = (diff / a.price) * 100,
+          each = perCandle(a.price, b.price, bars);
         ctx.fillStyle = (up ? COLORS.up : COLORS.down) + "1)";
         label(
-          `${diff >= 0 ? "+" : ""}${price(diff)} (${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%)  ${bars} bars`,
+          `${diff >= 0 ? "+" : ""}${price(diff)} (${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%)  ${bars} bars${each == null ? "" : `  ${each >= 0 ? "+" : ""}${each.toFixed(2)}%/bar`}`,
           (a.x + b.x) / 2,
           b.y + (up ? -14 : 14),
           "center",
@@ -425,22 +479,13 @@ export class DrawingLayer {
           y <= Math.max(a.y, b.y) + 40;
         dist = inside ? 3 : Infinity;
       } else if (b) {
-        const far = (p, q, both) => {
-          const dx = q.x - p.x,
-            dy = q.y - p.y,
-            len = Math.hypot(dx, dy) || 1;
-          return [
-            both ? { x: p.x - (dx / len) * 1e5, y: p.y - (dy / len) * 1e5 } : p,
-            { x: p.x + (dx / len) * 1e5, y: p.y + (dy / len) * 1e5 },
-          ];
-        };
-        const [p, q] =
-          d.type === "ray"
-            ? far(a, b, false)
-            : d.type === "extended"
-              ? far(a, b, true)
-              : [a, b];
-        dist = segDist(p, q);
+        const w = this.pane.chart.timeScale().width();
+        const full = d.points.map((p, i) => ({ ...p, ...pts[i] }));
+        const [fa, fb, fc] = full;
+        let paths = this.linePaths(d, fa, fb, w, d.type === "ray" ? "right" : d.type === "extended" ? "both" : "none");
+        if (d.type === "channel" && fc) paths = [...paths, ...this.linePaths(d, fa, fb, w, "none", this.channelShift(d, fa, fb, fc))];
+        for (const path of paths)
+          for (let i = 1; i < path.length; i++) dist = Math.min(dist, segDist(path[i - 1], path[i]));
       }
       if (dist < bestD) {
         bestD = dist;

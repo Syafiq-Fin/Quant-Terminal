@@ -210,7 +210,9 @@ async function evaluateOnce() {
     const [symbol, tf] = k.split("|");
     let bars;
     try {
-      ({ candles: bars } = await getCandles(symbol, tf, 400));
+      // drawn lines are counted in candles, so load enough to reach back to their points
+      const drawn = group.some((a) => conditionsOf(a).some((c) => c.left?.line || c.right?.line));
+      ({ candles: bars } = await getCandles(symbol, tf, drawn ? 3000 : 400));
     } catch {
       continue;
     }

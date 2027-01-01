@@ -13,6 +13,7 @@ import {
   barClose,
   finishedBars,
 } from "../lib/series.js";
+import { logicalIn } from "../lib/draw-math.js";
 import { DrawingLayer, TOOL_BY_ID, constrain45, snapToOHLC } from "./drawings.js";
 import { VolumeProfile, SessionVolumeProfile, RangeVolumeProfile } from "./volume-profile.js";
 import { withFutures } from "../lib/futures.js";
@@ -548,20 +549,12 @@ export class ChartPane {
   }
 
   logicalOf(utc) {
-    const T = this.times,
-      t = utc + this.shift,
-      n = T.length;
-    if (!n) return null;
-    if (t <= T[0]) return (t - T[0]) / this.step;
-    if (t >= T[n - 1]) return n - 1 + (t - T[n - 1]) / this.step;
-    let lo = 0,
-      hi = n - 1;
-    while (hi - lo > 1) {
-      const m = (lo + hi) >> 1;
-      if (T[m] <= t) lo = m;
-      else hi = m;
-    }
-    return lo + (t - T[lo]) / (T[hi] - T[lo]);
+    return logicalIn(this.times, utc + this.shift, this.step);
+  }
+
+  // the price scale on screen: percentage (compare) is straight in price too
+  get chartMath() {
+    return this.cfg.log && !this.cfg.compare.length ? "log" : "arith";
   }
 
   timeOfLogical(l) {
@@ -1586,7 +1579,7 @@ export class ChartPane {
     const pt = this.adjustPoint(this.pointAt(p), d.temp?.points.at(-2), p.mods);
     if (!def || !pt) return;
     if (!d.temp) {
-      d.temp = { id: newUid(), type: tool, points: [pt] };
+      d.temp = { id: newUid(), type: tool, points: [pt], math: this.app.settings.drawMath === "chart" ? "chart" : this.chartMath };
       if (def.points > 1) d.temp.points.push({ ...pt });
     } else {
       d.temp.points[d.temp.points.length - 1] = pt;

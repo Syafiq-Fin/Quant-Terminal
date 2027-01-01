@@ -1,6 +1,7 @@
 import { api, download, esc, ticker, exchange } from "./api.js";
 import { KINDS, POPULAR, rank } from "./symbol-catalog.js";
 import * as drawStore from "./draw-store.js";
+import { mathFor } from "../lib/draw-math.js";
 import { WEB, customUrl, onAlert } from "./transport.js";
 import { ChartPane, CHART_TYPES, newUid } from "./chart.js";
 import { TOOLS, TOOL_BY_ID } from "./drawings.js";
@@ -590,7 +591,14 @@ class App {
     document
       .querySelectorAll("#drawbar [data-tool], #floatBar [data-tool]")
       .forEach((b) => b.classList.toggle("active", b.dataset.tool === tool));
-    for (const p of this.panes) p.setInteractive(tool === "cursor");
+    for (const p of this.panes) {
+      // a half-placed drawing doesn't carry over to another tool
+      if (p.drawings.temp && p.drawings.temp.type !== tool) {
+        p.drawings.temp = null;
+        p.drawings.update();
+      }
+      p.setInteractive(tool === "cursor");
+    }
     document.body.style.cursor = tool === "cursor" ? "" : "crosshair";
   }
 
@@ -1045,6 +1053,7 @@ class App {
       <label class="field">Bars to load per chart<input id="sBars" type="number" min="200" max="${MAX_BARS}" step="100" value="${s.bars}"></label>
       <label class="field">Time axis<select id="sUtc"><option value="0" ${!s.utc ? "selected" : ""}>My local time</option><option value="1" ${s.utc ? "selected" : ""}>UTC</option></select></label>
       <label class="field">Volume on the price chart<select id="sVol"><option value="1" ${s.volume ? "selected" : ""}>Show</option><option value="0" ${!s.volume ? "selected" : ""}>Hide</option></select></label>
+      <label class="field">When you switch Log on or off<select id="sMath"><option value="keep" ${s.drawMath !== "chart" ? "selected" : ""}>New lines keep their prices</option><option value="chart" ${s.drawMath === "chart" ? "selected" : ""}>New lines stay straight</option></select></label>
       <label class="field">After placing a drawing<select id="sStay"><option value="0" ${!s.stayInDrawMode ? "selected" : ""}>Back to cursor</option><option value="1" ${s.stayInDrawMode ? "selected" : ""}>Keep the tool</option></select></label>
       <label class="field">Latest candles<select id="sCentre"><option value="0" ${!s.centreLast ? "selected" : ""}>At the right edge</option><option value="35" ${s.centreLast ? "selected" : ""}>Last 35 in the centre</option></select></label>
       <label class="field">Crosshair across charts<select id="sSync"><option value="0" ${!s.syncCrosshair ? "selected" : ""}>Independent</option><option value="1" ${s.syncCrosshair ? "selected" : ""}>Synced</option></select></label>
@@ -1096,6 +1105,7 @@ class App {
         bars: Math.max(200, Math.min(MAX_BARS, Number($("#sBars").value) || 3000)),
         utc: $("#sUtc").value === "1",
         volume: $("#sVol").value === "1",
+        drawMath: $("#sMath").value,
         stayInDrawMode: $("#sStay").value === "1",
         syncCrosshair: $("#sSync").value === "1",
         quickBox: $("#sQuick").value === "1",
@@ -1227,10 +1237,12 @@ class App {
   // each bar, on the server, so they fire with this tab closed.
   lineOperandFor(d) {
     const [a, b] = d.points;
-    const line = (extend, label) => ({ kind: "line", label, line: { t1: a.time, p1: a.price, t2: b.time, p2: b.price, extend } });
+    // the maths the line is showing right now, so the alert matches what's on screen
+    const math = mathFor(d, this.active.chartMath);
+    const line = (extend, label) => ({ kind: "line", label, line: { t1: a.time, p1: a.price, t2: b.time, p2: b.price, extend, math } });
     switch (d.type) {
       case "hline": return { kind: "value", v: Number(a.price.toPrecision(8)) };
-      case "hray": return { kind: "line", label: "Horizontal ray", line: { t1: a.time, p1: a.price, t2: a.time + 1, p2: a.price, extend: "right" } };
+      case "hray": return { kind: "line", label: "Horizontal ray", line: { t1: a.time, p1: a.price, t2: a.time + 1, p2: a.price, extend: "right", math } };
       case "trend": return line("none", "Trend line (between its two points)");
       case "ray": return line("right", "Ray");
       case "extended": return line("both", "Extended line");
