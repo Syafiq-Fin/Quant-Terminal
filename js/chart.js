@@ -586,8 +586,13 @@ export class ChartPane {
   timeToX(utc, ahead = 0) {
     const l = this.logicalOf(utc);
     if (l == null) return null;
+    return this.logicalToX(l + ahead);
+  }
+
+  // the x of a candle number, which can be fractional or past either end
+  logicalToX(at) {
+    if (!Number.isFinite(at)) return null;
     const ts = this.chart.timeScale(),
-      at = l + ahead,
       i = Math.floor(at + 1e-6),
       f = at - i;
     const a = ts.logicalToCoordinate(i);

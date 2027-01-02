@@ -1,7 +1,9 @@
 // TradingView-style menus for a selected drawing: the floating toolbar, its colour and line
 // pickers, and the settings screen (Style, Text, Coordinates, Visibility).
 import { TOOL_BY_ID } from "./drawings.js";
-import { STYLE_KEYS, VIS_UNITS, can, styleOf, withAlpha } from "../lib/draw-style.js";
+import { STYLE_KEYS, VIS_UNITS, can, styleOf, withAlpha, levelsOf } from "../lib/draw-style.js";
+import { ratioName } from "./gann.js";
+import { toV, fromV, mathFor } from "../lib/draw-math.js";
 
 const svg = (p) => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
 const ICON = {
@@ -272,6 +274,31 @@ export function openSettings(pane) {
   const barOf = (time) => Math.round((pane.logicalOf(time) - (pane.times.length - 1)) * 100) / 100;
   const dateOf = (time) => new Date((time + pane.shift) * 1000).toLocaleString("en-GB", { timeZone: "UTC", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
+  // the 1x1 line as numbers: how many candles it spans, and the price gained on each
+  const candles = () => pane.logicalOf(d.points[1].time) - pane.logicalOf(d.points[0].time);
+  const isLog = () => mathFor(d, pane.chartMath) === "log";
+  const perCandle = () => {
+    const math = mathFor(d, pane.chartMath),
+      per = (toV(d.points[1].price, math) - toV(d.points[0].price, math)) / (candles() || 1);
+    return +(isLog() ? (Math.exp(per) - 1) * 100 : per).toPrecision(6);
+  };
+  const slope = () =>
+    row("Candles", `<input type="number" step="1" data-slope="candles" value="${+candles().toFixed(2)}">`) +
+    row(isLog() ? "% per candle" : "Price per candle", `<input type="number" step="any" inputmode="decimal" data-slope="per" value="${perCandle()}">`) +
+    `<p class="draw-date">1/1 line, on ${pane.cfg.tf} candles</p>`;
+
+  const levelTitle = { fib: "Levels", gannfan: "Ratios (price / time)", gannbox: "Levels", gannsquare: "Grid", timelines: "Candles from the start" };
+  const levels = () =>
+    `<div class="draw-levels"><h4>${levelTitle[d.type]}</h4>` +
+    levelsOf(d)
+      .map(
+        (l, i) =>
+          `<div class="draw-level"><input type="checkbox" data-level="${i}" data-part="on"${l.on === false ? "" : " checked"} aria-label="Show"><input type="number" step="any" data-level="${i}" data-part="v" value="${+l.v.toFixed(4)}" title="${d.type === "gannfan" ? ratioName(l.v) : ""}">${colourButton(`level:${i}`, l.c || styleOf(d).color, "Level colour")}</div>`,
+      )
+      .join("") +
+    `</div><button type="button" class="btn" data-add-level>Add level</button>`;
+  const editLevel = (i, change) => (d.levels = levelsOf(d).map((l, j) => (j === i ? { ...l, ...change } : { ...l })));
+
   const pages = {
     style() {
       const s = styleOf(d),
@@ -281,11 +308,17 @@ export function openSettings(pane) {
       if (has.stroke) h += row(d.type === "rect" ? "Border" : "Line", lineControls("color", s.color, "dash", s.dash, s.width));
       else if (d.type === "text") h += row("Background", colourButton("color", s.color, "Background colour"));
       if (has.fill) {
-        h += row(check("mid", s.mid, "Middle line"), lineControls("midColor", s.midColor, "midDash", s.midDash));
+        if (has.mid) h += row(check("mid", s.mid, "Middle line"), lineControls("midColor", s.midColor, "midDash", s.midDash));
         h += row(check("fill", s.fill, "Background"), colourButton("fillColor", s.fillColor, "Fill colour"));
       }
       if (d.type === "long" || d.type === "short") h += row("Reward : risk", `<input type="number" min="0.1" step="0.1" data-k="rr" value="${d.rr || 2}">`);
+      if (d.type === "gannfan" || d.type === "gannsquare") h += slope();
+      if (d.type === "gannbox" || d.type === "gannsquare") {
+        h += row("Show", check("diag", s.diag, "Diagonals") + check("corners", s.corners, "Corner angles") + (d.type === "gannsquare" ? check("arcs", s.arcs, "Arcs") : ""));
+      }
+      if (has.levels && d.type !== "fib") h += row("Labels", check("labels", s.labels, "Show"));
       if (has.math) h += row("Maths", `<select data-k="math">${opt([["chart", "Follow the chart"], ["arith", "Arithmetic"], ["log", "Log"]], d.math || "chart")}</select>`);
+      if (has.levels) h += levels();
       return h || `<p class="muted">Nothing to set here. See the other tabs.</p>`;
     },
     text() {
@@ -336,11 +369,18 @@ export function openSettings(pane) {
     const c = e.target.closest("[data-color]");
     if (c) {
       const key = c.dataset.color;
-      return colorPop(c, styleOf(d)[key], (v) => {
-        d[key] = v;
+      const n = key.startsWith("level:") ? +key.slice(6) : null;
+      return colorPop(c, n == null ? styleOf(d)[key] : levelsOf(d)[n].c || styleOf(d).color, (v) => {
+        if (n == null) d[key] = v;
+        else editLevel(n, { c: v });
         c.firstElementChild.style.background = v;
         show(d);
       });
+    }
+    if (e.target.closest("[data-add-level]")) {
+      d.levels = [...levelsOf(d).map((l) => ({ ...l })), { v: d.type === "timelines" ? 720 : 1, on: true }];
+      show(d);
+      return render();
     }
     const g = e.target.closest("[data-toggle]");
     if (g) {
@@ -374,6 +414,19 @@ export function openSettings(pane) {
         if (note) note.textContent = dateOf(p.time);
       }
       d.points = d.points.map((q, i) => (i === +x.dataset.point ? p : q));
+    } else if (x.dataset.level) {
+      if (x.dataset.part === "on") editLevel(+x.dataset.level, { on: x.checked });
+      else if (x.value !== "" && Number.isFinite(+x.value)) editLevel(+x.dataset.level, { v: +x.value });
+      else return;
+    } else if (x.dataset.slope) {
+      const n = x.dataset.slope === "candles" ? +x.value : candles();
+      const per = x.dataset.slope === "per" ? +x.value : perCandle();
+      if (x.value === "" || !Number.isFinite(n) || !Number.isFinite(per) || !n || (isLog() && per <= -100)) return;
+      const math = mathFor(d, pane.chartMath);
+      const price = fromV(toV(d.points[0].price, math) + n * (isLog() ? Math.log1p(per / 100) : per), math);
+      const time = x.dataset.slope === "candles" ? pane.timeOfLogical(pane.logicalOf(d.points[0].time) + n) : d.points[1].time;
+      if (time == null || !Number.isFinite(price)) return;
+      d.points = [d.points[0], { ...d.points[1], time: Math.round(time), price }];
     } else if (x.dataset.vis) {
       const u = x.dataset.vis,
         part = x.dataset.part;

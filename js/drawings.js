@@ -1,7 +1,8 @@
 // Drawing tools, rendered as a Lightweight Charts series primitive. Points are stored as
 // { time (UTC seconds), price } so drawings stay put when you change timeframe.
 
-import { styleOf, dashOf, visibleOn } from "../lib/draw-style.js";
+import { styleOf, dashOf, visibleOn, levelsOf, GANN } from "../lib/draw-style.js";
+import { gannShapes, drawGann } from "./gann.js";
 import { toV, fromV, priceAt, fibPrice, mathFor, perCandle } from "../lib/draw-math.js";
 
 export const TOOLS = [
@@ -61,6 +62,30 @@ export const TOOLS = [
     icon: '<path d="M3 5h18M3 10h18M3 14h18M3 19h18" stroke-dasharray="2 2"/>',
   },
   {
+    id: "gannfan",
+    label: "Gann fan",
+    points: 2,
+    icon: '<path d="M4 20L20 4M4 20L20 12M4 20L12 4"/><circle cx="4" cy="20" r="1.6"/>',
+  },
+  {
+    id: "gannbox",
+    label: "Gann box",
+    points: 2,
+    icon: '<rect x="4" y="4" width="16" height="16"/><path d="M4 12h16M12 4v16M4 20L20 4"/>',
+  },
+  {
+    id: "gannsquare",
+    label: "Gann square",
+    points: 2,
+    icon: '<rect x="4" y="4" width="16" height="16"/><path d="M4 20L20 4M4 8a12 12 0 0 1 12 12"/>',
+  },
+  {
+    id: "timelines",
+    label: "Gann time lines",
+    points: 1,
+    icon: '<path d="M4 4v16M8 4v16M14 4v16M21 4v16"/>',
+  },
+  {
     id: "measure",
     label: "Price range / measure",
     points: 2,
@@ -86,7 +111,6 @@ export const TOOLS = [
   },
 ];
 export const TOOL_BY_ID = Object.fromEntries(TOOLS.map((t) => [t.id, t]));
-export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618];
 
 // Shift: the end point `b` locked to the nearest 45° step from `a` (pixels). axis says when the
 // result is flat ("h") or upright ("v"), so callers can copy the anchor's price or time exactly.
@@ -340,7 +364,8 @@ export class DrawingLayer {
       ctx.setLineDash(dashOf(s.midDash, 1));
     };
 
-    switch (d.type) {
+    if (GANN.includes(d.type)) drawGann(ctx, this, d, a, b, size, active);
+    else switch (d.type) {
       case "trend":
       case "ray":
       case "extended":
@@ -394,16 +419,20 @@ export class DrawingLayer {
       }
       case "fib": {
         const [x1, x2] = span();
-        for (const lv of FIB_LEVELS) {
+        for (const level of levelsOf(d)) {
+          const lv = level.v;
+          if (level.on === false || !Number.isFinite(lv)) continue;
           const p = fibPrice(a.price, b.price, lv, mathFor(d, this.pane.chartMath));
           const y = this.y(p);
           if (y == null) continue;
           ctx.globalAlpha = lv === 0.5 || lv === 0.618 ? 1 : 0.7;
+          ctx.strokeStyle = ctx.fillStyle = level.c || color;
           line(x1, y, x2, y);
           ctx.globalAlpha = 1;
           label(`${lv} (${price(p)})`, Math.max(x1, 0) + 2, y - 8);
         }
         ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = ctx.fillStyle = color;
         stroke(this.linePaths(d, a, b, size.width));
         break;
       }
@@ -571,7 +600,12 @@ export class DrawingLayer {
       if (pts.some((p) => p.x == null || p.y == null)) continue;
       const [a, b] = pts;
       let dist = Infinity;
-      if (d.type === "hline") dist = Math.abs(y - a.y);
+      if (GANN.includes(d.type)) {
+        const size = { width: this.pane.chart.timeScale().width(), height: this.pane.chart.panes()[0].getHeight() };
+        const [fa, fb] = d.points.map((p, i) => ({ ...p, ...pts[i] }));
+        for (const { path } of gannShapes(this, d, fa, fb, size).lines)
+          for (let i = 1; i < path.length; i++) dist = Math.min(dist, segDist(path[i - 1], path[i]));
+      } else if (d.type === "hline") dist = Math.abs(y - a.y);
       else if (d.type === "hray")
         dist = x >= a.x - 4 ? Math.abs(y - a.y) : Infinity;
       else if (d.type === "vline") dist = Math.abs(x - a.x);
