@@ -2712,16 +2712,17 @@ body.guest [data-panel="editor"] {
     min-width: 0;
   }
   .rail-top {
-    flex: 5;
+    flex: 6 1 auto;
     min-width: auto;
   }
   .rail-bottom {
-    flex: 2;
+    flex: 2 1 auto;
   }
   .rail-btn {
-    flex: 1;
+    /* sized by the label, so a long word like "Templates" gets the room it needs */
+    flex: 1 1 auto;
     width: auto;
-    min-width: 40px;
+    min-width: 34px;
     height: 46px;
     align-content: center;
     gap: 2px;
@@ -2729,7 +2730,8 @@ body.guest [data-panel="editor"] {
   }
   .rail-btn::after {
     content: attr(data-short);
-    font-size: 10px;
+    font-size: 9.5px;
+    letter-spacing: -0.02em;
     line-height: 12px;
   }
   .rail-btn.on {
@@ -2938,7 +2940,7 @@ body.guest [data-panel="editor"] {
     border-radius: 20px;
     background: var(--panel);
   }
-  [data-look="midnight"] .rail-btn { min-width: 34px; border-radius: 14px; }
+  [data-look="midnight"] .rail-btn { min-width: 32px; border-radius: 14px; }
   [data-look="midnight"] .rail-btn::after { font-size: 9.5px; letter-spacing: -0.02em; }
   [data-look="midnight"] :is(.rail-btn.active, .rail-btn.on) { background: var(--accent); color: #06122b; }
   [data-look="midnight"] .rail .glider-pill { display: none; }
@@ -3078,3 +3080,32 @@ h4:has(+ .row-flex #tImpBars),
 .draw-level input[type="checkbox"] { width: 20px; height: 20px; flex: 0 0 auto; }
 .draw-level .draw-color { flex: 0 0 40px; }
 .drawbar { overflow-y: auto; scrollbar-width: none; }
+
+/* templates */
+.toast-act { margin-left: 12px; padding: 4px 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--active); color: var(--text); font-weight: 600; cursor: pointer; }
+.modal-card.tpl-sheet { height: min(620px, 82vh); max-height: 82vh; }
+.tpl-sheet .modal-body { flex: 1; }
+.tpl-sheet .search-in { font-size: 16px; }
+.tpl-tabs { display: flex; gap: 6px; margin: 10px 0 4px; }
+.tpl-tabs button { padding: 7px 14px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-weight: 600; cursor: pointer; }
+.tpl-tabs button[aria-selected="true"] { background: var(--active); color: var(--text); }
+.tpl-row { display: flex; align-items: flex-start; gap: 4px; border-bottom: 1px solid var(--border); }
+.tpl-row button { border: 0; background: transparent; color: var(--text); cursor: pointer; }
+.tpl-star, .tpl-more { flex: 0 0 38px; height: 44px; margin-top: 4px; font-size: 18px; }
+.tpl-row .tpl-star { color: var(--muted); }
+.tpl-row .tpl-star.on { color: #f7a600; }
+.tpl-main { flex: 1; min-width: 0; padding: 11px 2px; text-align: left; }
+.tpl-main b { display: block; font-size: 15px; }
+.tpl-main span { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.tpl-empty { padding: 14px 4px; }
+.tpl-sheet .modal-foot { flex-direction: column; }
+.tpl-big { width: 100%; height: 44px; }
+.tpl-name { display: flex; flex-direction: column; gap: 8px; }
+.tpl-name > div { display: flex; justify-content: flex-end; gap: 8px; }
+.tpl-name button { min-width: 80px; height: 38px; }
+.tpl-check { display: flex; align-items: center; gap: 8px; }
+.tpl-check input { width: 20px; height: 20px; }
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+  .modal:has(.tpl-sheet) { padding: 0; }
+  .modal-card.tpl-sheet { width: 100vw; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+}

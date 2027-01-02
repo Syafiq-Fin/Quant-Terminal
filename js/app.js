@@ -4,7 +4,7 @@ import * as drawStore from "./draw-store.js";
 import { mathFor } from "../lib/draw-math.js";
 import { WEB, customUrl, onAlert } from "./transport.js";
 import { ChartPane, CHART_TYPES, newUid } from "./chart.js";
-import { TOOLS, TOOL_BY_ID } from "./drawings.js";
+import { TOOLS } from "./drawings.js";
 import {
   INDICATORS,
   BY_ID,
@@ -18,6 +18,8 @@ import { initPanels } from "./panels.js";
 import { attachGlider } from "./glide.js";
 import { initTabs } from "./tabs.js";
 import { initFloatBar } from "./floatbar.js";
+import { openTemplates } from "./templates.js";
+import { openBackup } from "./backup.js";
 import { initQuickBox } from "./quickbox.js";
 import { initPhone, isPhone } from "./phone.js";
 
@@ -195,29 +197,6 @@ class App {
     navigator.storage?.persist?.().catch(() => {}); // ask the browser not to clear it
   }
 
-  openDrawingBackup() {
-    const card = this.modal(
-      "Backup drawings",
-      `<p class="muted">Drawings are kept only in this browser. Save a file now and then, or to move them to another phone or computer.</p>
-      <div class="backup-row"><button type="button" class="btn" id="bkSave">Save backup file</button><button type="button" class="btn" id="bkLoad">Restore from file</button></div>
-      <input type="file" id="bkFile" accept=".json,application/json" hidden>`,
-    );
-    card.querySelector("#bkSave").onclick = () =>
-      download(`drawings-${new Date().toISOString().slice(0, 10)}.json`, drawStore.backupText(), "application/json");
-    const file = card.querySelector("#bkFile");
-    card.querySelector("#bkLoad").onclick = () => file.click();
-    file.onchange = async () => {
-      try {
-        const n = drawStore.restoreBackup(await file.files[0].text(), new Set(Object.keys(TOOL_BY_ID)));
-        for (const p of this.panes) p.showDrawings();
-        this.closeModal();
-        this.toast(`Restored ${n} drawing${n === 1 ? "" : "s"}.`);
-      } catch (e) {
-        this.toast(e instanceof SyntaxError ? "That file can't be read." : e.message, "err");
-      }
-    };
-  }
-
   // Ctrl+Z / Ctrl+Y (Cmd on Mac), or the arrows on the drawing toolbar.
   undoDrawing(redo = false) {
     const from = redo ? this.redoStack : this.undoStack;
@@ -377,6 +356,11 @@ class App {
     };
     $("#symbolBtn").onclick = () => this.openSymbolSearch();
     $("#indicatorsBtn").onclick = () => this.openIndicatorPicker();
+    $("#templatesBtn").onclick = () => openTemplates(this);
+    $("#phoneTemplates").onclick = () => {
+      this.panels.closeSheets();
+      openTemplates(this);
+    };
     $("#compareBtn").onclick = () =>
       this.openSymbolSearch(
         "",
@@ -564,7 +548,7 @@ class App {
       '<hr><button data-act="alert" title="Alert when price crosses the selected line"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 20h4"/></svg></button>' +
       '<button data-act="delete" title="Delete selected drawing (Delete key)"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>' +
       '<button data-act="clear" title="Remove all drawings on this symbol"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button>' +
-      '<button data-act="backup" title="Back up or restore drawings"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>' +
+      '<button data-act="backup" title="Back up or restore everything"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>' +
       '<button data-act="star" class="star" title="Show / hide the floating drawing bar"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9 6.8 19.7l1-5.9-4.3-4.1 5.9-.8z"/></svg></button>';
     bar.onclick = (e) => {
       const b = e.target.closest("button");
@@ -574,7 +558,7 @@ class App {
       if (b.dataset.act === "star") this.floatbar.toggle();
       if (b.dataset.act === "undo") this.undoDrawing();
       if (b.dataset.act === "magnet") this.cycleMagnet();
-      if (b.dataset.act === "backup") this.openDrawingBackup();
+      if (b.dataset.act === "backup") openBackup(this);
       if (b.dataset.act === "redo") this.undoDrawing(true);
       if (b.dataset.act === "alert") this.alertOnSelectedDrawing();
       if (b.dataset.act === "delete" && !this.active.deleteSelectedDrawing())
@@ -806,7 +790,7 @@ class App {
       "Indicators",
       `<input class="search-in" id="indQ" placeholder="Search ${INDICATORS.length} indicators…" autocomplete="off"><div class="list" id="indList"></div>`,
       {
-        foot: '<span class="hint-text" style="margin-right:auto">No limit per chart. Write your own in the Indicator editor tab.</span><button class="btn" data-new>New custom indicator</button>',
+        foot: '<span class="hint-text" style="margin-right:auto">No limit per chart. Write your own in the Indicator editor tab.</span><button class="btn" data-tpl>Templates</button><button class="btn" data-new>New custom indicator</button>',
       },
     );
     const q = card.querySelector("#indQ"),
@@ -841,6 +825,7 @@ class App {
         this.pickAnchor(this.active, uid, anchor.key);
       } else this.toast(`Added ${BY_ID[it.dataset.id].name}`);
     };
+    card.querySelector("[data-tpl]").onclick = () => openTemplates(this);
     card.querySelector("[data-new]").onclick = () => {
       this.closeModal();
       this.panels.showSide("editor");
@@ -1097,12 +1082,13 @@ class App {
       <label class="field">Grid line colour<input id="lGridCol" type="color" value="${look.gridColor || (dark ? "#1d2224" : "#e0e3eb")}"></label>
       <label class="field">Text and scales<select id="lTextOn"><option value="0" ${!look.text ? "selected" : ""}>Follow the theme</option><option value="1" ${look.text ? "selected" : ""}>My colour</option></select></label>
       <label class="field">Text colour<input id="lTextCol" type="color" value="${look.text || (dark ? "#e6e8e8" : "#131722")}"></label>
-    </div><p class="hint-text">Picking a colour switches its "Follow the theme" to "My colour". Everything you save lives in the <code>data</code> folder next to the app, on your machine.</p>`,
-      { foot: '<button class="btn" data-reset>Default look</button><button class="btn primary" data-ok>Save</button>' },
+    </div><p class="hint-text">Picking a colour switches its "Follow the theme" to "My colour". ${WEB ? "Everything you save is kept in this browser. Use Backup to keep a copy." : "Everything you save lives in the <code>data</code> folder next to the app, on your machine."}</p>`,
+      { foot: '<button class="btn" data-backup style="margin-right:auto">Backup</button><button class="btn" data-reset>Default look</button><button class="btn primary" data-ok>Save</button>' },
     );
     // Choosing a colour means you want it, so its "Follow the theme" switch flips to "My colour".
     for (const [pick, sw] of [["#lBg", "#lBgOn"], ["#lGridCol", "#lGridOn"], ["#lTextCol", "#lTextOn"]])
       card.querySelector(pick).oninput = () => (card.querySelector(sw).value = "1");
+    card.querySelector("[data-backup]").onclick = () => openBackup(this);
     card.querySelector("[data-reset]").onclick = () => {
       delete s.look;
       this.closeModal();
@@ -1381,10 +1367,21 @@ class App {
     if (title) el.title = title;
   }
 
-  toast(text, kind = "", ms = 3500) {
+  toast(text, kind = "", ms = 3500, action = null) {
     const el = document.createElement("div");
     el.className = `toast ${kind}`;
     el.textContent = text;
+    if (action) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "toast-act";
+      b.textContent = action.label;
+      b.onclick = () => {
+        el.remove();
+        action.run();
+      };
+      el.append(b);
+    }
     $("#toasts").appendChild(el);
     setTimeout(() => el.remove(), ms);
   }

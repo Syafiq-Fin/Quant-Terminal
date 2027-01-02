@@ -78,7 +78,7 @@ function colorPop(anchor, value, onPick) {
   el.onchange = send;
 }
 
-function listPop(anchor, items, onPick) {
+export function listPop(anchor, items, onPick) {
   const el = openPop(anchor, items.map(([v, label, on]) => `<button type="button" class="draw-item${on ? " on" : ""}" data-v="${v}">${label}</button>`).join(""));
   el.onclick = (e) => {
     const b = e.target.closest("[data-v]");

@@ -134,6 +134,37 @@ export function initTabs(app) {
 
   // ---------- new / duplicate / close ----------
   const indexOfCurrent = () => state.tabs.findIndex((t) => t.id === state.activeTab);
+
+  // ---------- templates ----------
+  // The current tab as it is now, to be able to put it back.
+  T.snapshot = () => {
+    app.persist();
+    const { id, layout, panes, active } = current();
+    return { id, setup: structuredClone({ layout, panes, active }) };
+  };
+  T.replace = (id, setup) => {
+    const tab = state.tabs.find((t) => t.id === id);
+    if (!tab) return;
+    Object.assign(tab, structuredClone(setup));
+    if (id === state.activeTab) return load(id);
+    T.refresh();
+    app.persist();
+  };
+  T.open = (setup) => {
+    T.saveCurrent();
+    const tab = { id: newId(), ...structuredClone(setup) };
+    state.tabs.splice(indexOfCurrent() + 1, 0, tab);
+    load(tab.id);
+  };
+  // `index`: which chart of the tab
+  T.setIndicators = (id, index, list) => {
+    const pane = id === state.activeTab ? app.panes[index] : null;
+    const cfg = pane ? pane.cfg : state.tabs.find((t) => t.id === id)?.panes[index];
+    if (!cfg) return;
+    cfg.indicators = structuredClone(list);
+    pane?.render(false);
+    app.persist();
+  };
   T.newChart = () => {
     T.saveCurrent();
     const c = app.active?.cfg || state.panes[0] || {};
