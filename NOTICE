@@ -23,3 +23,8 @@ ATR RSI Combo (custom/atr-rsi-combo.js)
 RSI Heatmap portion copyright BigBeluga. Converted from Pine Script to JavaScript, with the changes
 listed at the top of the file. This one file is licensed under CC BY-NC-SA 4.0 (credit, no commercial
 use, share alike), not MIT: https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+FluidTrades - SMC Lite (custom/smc-lite.js)
+Copyright Pmgjiv. Converted from Pine Script to JavaScript, with the changes listed at the top of the
+file. This one file is licensed under the Mozilla Public License 2.0, not MIT:
+https://mozilla.org/MPL/2.0/
