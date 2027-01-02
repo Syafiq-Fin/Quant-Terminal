@@ -28,3 +28,7 @@ FluidTrades - SMC Lite (custom/smc-lite.js)
 Copyright Pmgjiv. Converted from Pine Script to JavaScript, with the changes listed at the top of the
 file. This one file is licensed under the Mozilla Public License 2.0, not MIT:
 https://mozilla.org/MPL/2.0/
+
+[JR] Multi Bollinger Heat Bands (custom/heat-bands.js)
+By JayRogers. Converted from Pine Script to JavaScript, with the changes listed at the top of the
+file. The script states no licence of its own; it is not covered by this project's MIT licence.
